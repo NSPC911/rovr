@@ -4,7 +4,7 @@ from contextlib import ExitStack
 from itertools import batched
 from typing import Any
 
-from dbus_fast import Message, MessageType
+from dbus_fast import Message, MessageType, Variant
 from dbus_fast.aio import MessageBus
 
 
@@ -37,7 +37,9 @@ async def export_files(paths: list[str]) -> tuple[bytes, MessageBus]:
     try:
         async with asyncio.timeout(2):
             await bus.connect()
-            (key,) = await call("StartTransfer", "a{sv}", [{}])
+            (key,) = await call(
+                "StartTransfer", "a{sv}", [{"autostop": Variant("b", False)}]
+            )
             for batch in batched(paths, 16):
                 with ExitStack() as stack:
                     fds = []

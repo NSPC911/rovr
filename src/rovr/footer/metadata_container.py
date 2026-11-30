@@ -103,7 +103,7 @@ class MetadataContainer(VerticalScroll, inherit_bindings=False):
         """
         if self.any_in_queue():
             return
-        if not path.exists(dir_entry.path):
+        if not path.lexists(dir_entry.path):
             try:
                 if self.children and self.children[0].id == "metadata-error":
                     self.app.call_from_thread(

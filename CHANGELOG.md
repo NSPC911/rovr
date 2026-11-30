@@ -18,6 +18,8 @@ and this project sort-of adheres to [Semantic Versioning](https://semver.org/spe
 - `clipboard`!: actual clipboard-like behaviour [#381](https://github.com/NSPC911/rovr/pull/381)
 - `system_clipboard`: make windows safer + use osascript for macos [9468d623](https://github.com/NSPC911/rovr/commit/9468d623a73287b8aecb65bda5371cd7817c3cb4)
 - `preview`: Toggle maximization of preview sidebar [#373](https://github.com/NSPC911/rovr/pull/373)
+- `preview`: add configurable bat chunk size [36b2724](https://github.com/NSPC911/rovr/commit/36b2724f247fdf775abebaa0d41c8e6dc5484109)
+- `dnd`: use `dbus-fast` on linux for dropping into flatpak apps [#387](https://github.com/NSPC911/rovr/pull/387)
 
 ### Fixed
 - `app`: handle some deadlocks [5daf78e8](https://github.com/NSPC911/rovr/commit/5daf78e8571e15f52ca3be449dce3761dc66d245)
@@ -42,6 +44,11 @@ and this project sort-of adheres to [Semantic Versioning](https://semver.org/spe
 - `paste`: decode escape % in file path [6d9de3e4](https://github.com/NSPC911/rovr/commit/6d9de3e4b32257a972eebb9e78f2f4cf91c90e5a)
 - `preview`: markup=False for preview notify [5927709c](https://github.com/NSPC911/rovr/commit/5927709ca02c32c38faf56e49aa408aa429a48dc)
 - `image`: dont use unicode if --force-tty [ecb9c788](https://github.com/NSPC911/rovr/commit/ecb9c7887a7f2bf827029bc9ae0c3909c5c7788a)
+- `app`: catch exceptions in subprocess [15d3bd3](https://github.com/NSPC911/rovr/commit/15d3bd3aaad05daca681e29892f5dad29c74406a)
+- `app`: run all commands in workers [4ac3b8a](https://github.com/NSPC911/rovr/commit/4ac3b8a54f9e6d6c2b5ca48a7ebe8fec365aa7e0)
+- `app`: don't force `/` on Windows systems [#385](https://github.com/NSPC911/rovr/pull/385)
+- `archive`: show password protection and handle invalid time [771f770](https://github.com/NSPC911/rovr/commit/771f770f77621a58b7092771e8f3faffbbfafe19)
+- `metadata`: use lexists instead of exists [da6cbe8](https://github.com/NSPC911/rovr/commit/da6cbe85e1edf05160df0427466415f82aee9285)
 
 ### Performance
 - `process`: cancel bar timer on finish [f01748c1](https://github.com/NSPC911/rovr/commit/f01748c1c12b98d676805958c7a3c959048f6470)

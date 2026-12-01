@@ -215,6 +215,19 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 self._loading_timer = None
             self.set_loading(False)
 
+    async def just_mount_this(self, message: str) -> None:
+        self._active_preview_token = object()
+        self._pending_preview_args = None
+        self._rendered_preview_key = None
+        self._current_file_path = None
+        self._file_mtime = None
+        self._file_type = "none"
+        self._mime_type = None
+        self.set_border("title", "")
+        self.set_border("subtitle", "")
+        await self.remove_children()
+        await self.mount(Static(message, classes="special", markup=False))
+
     async def file_not_found(
         self, location: str, highlighted_option: FileListSelectionWidget | None = None
     ) -> None:

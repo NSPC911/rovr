@@ -1,3 +1,4 @@
+import errno
 import gc
 from contextlib import contextmanager, suppress
 from functools import lru_cache
@@ -779,17 +780,21 @@ class FileList(
         self.app.query_one("MetadataContainer").update_metadata(
             event.option.dir_entry, event.option
         )
+        preview = self.app.query_one("PreviewContainer")
         try:
-            self.app.query_one("PreviewContainer").show_preview(
-                highlighted_option.dir_entry.path,
-                highlighted_option.dir_entry.stat().st_mtime,
-            )
+            mtime = highlighted_option.dir_entry.stat().st_mtime
         except FileNotFoundError:
             # if the file is deleted, just remove the preview and return
-            await self.app.query_one("PreviewContainer").file_not_found(
+            await preview.file_not_found(
                 highlighted_option.dir_entry.path, highlighted_option
             )
             return
+        except OSError as exc:
+            if exc.errno != errno.EIO:
+                raise
+            await preview.just_mount_this(repr(exc))
+        else:
+            preview.show_preview(highlighted_option.dir_entry.path, mtime)
         if not self.select_mode:
             self.app.query_one("#unzip").update_state([
                 path_utils.normalise(highlighted_option.dir_entry.path)

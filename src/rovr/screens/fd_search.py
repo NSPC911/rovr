@@ -206,9 +206,9 @@ class FileSearch(ModalSearchScreen):
                 return
         except (OSError, asyncio.exceptions.TimeoutError) as exc:
             msg = (
-                "  fd is missing on $PATH or cannot be executed"
-                if isinstance(exc, OSError)
-                else "  fd took too long to respond"
+                "  fd took too long to respond"
+                if isinstance(exc, asyncio.exceptions.TimeoutError)
+                else "  fd is missing on $PATH or cannot be executed"
             )
             self.search_options.set_options([
                 Option(msg, disabled=True),

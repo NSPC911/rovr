@@ -1294,7 +1294,12 @@ class ProcessContainer(Actionable, VerticalScroll):
                 )
                 if action == "cancel":
                     raise ExitNow
-                if action == "skip":
+                if action == "skip" and not (
+                    type_of_selection == "copy"
+                    and source_is_dir
+                    and destination_is_dir
+                    and not same_path
+                ):
                     bar.advance(work_size(source))
                     return False
                 if action == "rename":

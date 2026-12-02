@@ -97,7 +97,7 @@ def _unix_get_candidates(path_str: str) -> list[DropdownItem]:
     # We treat differently for "/path/to/folder" and "/path/to/folder/",
     # but `Path.resolve` will strip the trailing "/",
     # so sometimes we have to check against the original `path_str`.
-    ppath = Path(path_str).expanduser().resolve()
+    ppath = Path(path_str).resolve()
 
     # Case 2: exact directory match
     # User typed path of a particular folder already (but without the trailing "/")
@@ -368,9 +368,28 @@ class PathAutoCompleteInput(PathAutoComplete):
             super()._listen_to_messages(event)
 
     def get_candidates(self, target_state: TargetState) -> list[DropdownItem]:
+        raw = target_state.text
+        expanded = path.expanduser(raw)
+        if raw.startswith("~") and path.basename(raw) == raw:
+            items: list[DropdownItem] = []
+            if path.isabs(expanded) and path.isdir(expanded):
+                items.append(PathDropdownItem(raw + path.sep, expanded))
+            if os.name == "posix":
+                import pwd
+
+                for user in pwd.getpwall():
+                    # this is a questionable decision, because it will hide users not
+                    # allowed to log in, but it will go against a posix shell's behaviour
+                    # of allowing to `cd ~username` even if the user is not allowed to log in.
+                    # if user.pw_shell == "/usr/bin/nologin":
+                    #     continue
+                    name = "~" + user.pw_name
+                    if name != raw and name.startswith(raw) and path.isdir(user.pw_dir):
+                        items.append(PathDropdownItem(name + path.sep, user.pw_dir))
+            return items
         if sys.platform == "win32":
-            return _win_get_candidates(target_state.text)
-        return _unix_get_candidates(target_state.text)
+            return _win_get_candidates(expanded)
+        return _unix_get_candidates(expanded)
 
     def _align_to_target(self) -> None:
         """Empty function that was supposed to align the completion box to the cursor."""
@@ -474,8 +493,14 @@ class PathInput(Actionable, Input, inherit_bindings=False):
         super().__init__(
             id="path_switcher",
             validators=[
-                Function(lambda x: path.isabs(x), "Path must be absolute"),
-                Function(lambda x: _is_unc(x) or path.exists(x), "Path does not exist"),
+                Function(
+                    lambda x: path.isabs(path.expanduser(x)),
+                    "Path must be absolute",
+                ),
+                Function(
+                    lambda x: (y := path.expanduser(x), _is_unc(y) or path.exists(y))[1],
+                    "Path does not exist",
+                ),
             ],
             validate_on=["changed"],
             select_on_focus=False,
@@ -492,13 +517,14 @@ class PathInput(Actionable, Input, inherit_bindings=False):
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         """Use a custom path entered as the current working directory"""
-        if not path.isabs(event.value):
+        value = path.expanduser(event.value)
+        if not path.isabs(value):
             self.notify("Path must be absolute.", severity="error")
-        elif _is_unc(event.value):
-            self._submit_unc(event.value)
+        elif _is_unc(value):
+            self._submit_unc(value)
             return
-        elif path.exists(event.value) and event.value != "":
-            self.app.cd(event.value, clear_search=True)
+        elif path.exists(value):
+            self.app.cd(value, clear_search=True)
         else:
             self.notify("Path provided is not valid.", severity="error")
         self.app.file_list.focus()
@@ -507,7 +533,9 @@ class PathInput(Actionable, Input, inherit_bindings=False):
     async def _submit_unc(self, value: str) -> None:
         event = self.focus_event
         exists = await asyncio.to_thread(path.exists, value)
-        if event == self.focus_event and (self.value != value or not self.has_focus):
+        if event == self.focus_event and (
+            path.expanduser(self.value) != value or not self.has_focus
+        ):
             return
         if exists:
             self.app.cd(value, clear_search=True)

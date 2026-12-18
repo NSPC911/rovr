@@ -60,8 +60,8 @@ def test_pad_handles_wide_chars() -> None:
 
 def test_middle_label_preserves_icon_and_extension_on_resize() -> None:
     label = MiddleLabel(Content("  abcdefghijklmnop.pdf"), prefix=3, filename=True)
-    assert label.fit(15).plain == "  abc…nop.pdf"
-    assert label.fit(10).plain == "  a….pdf"
+    assert label.fit(15).plain == "  abcd…nop.pdf"
+    assert label.fit(10).plain == "  a…p.pdf"
     assert label.fit(30).plain == "  abcdefghijklmnop.pdf"
     assert MiddleLabel(Content(".gitignore"), filename=True).fit(7).plain == ".gi…ore"
 

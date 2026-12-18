@@ -11,6 +11,7 @@ from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection, SelectionType
 from textual_autocomplete import DropdownItem
 
+from rovr.classes.labels import MiddleLabel
 from rovr.functions import details, icons
 from rovr.functions.cwd import getcwd
 from rovr.functions.path import control, is_hidden_file
@@ -24,6 +25,13 @@ def _get_cached_icon(icon: tuple[str, str]) -> Content:
         return Content.from_markup(f" [{icon[1]}]{icon[0]}[/{icon[1]}] ")
     else:
         return Content(f" {icon[0]} ")
+
+
+def _file_label(icon: tuple[str, str], label: str, filename: bool) -> Content:
+    prefix = _get_cached_icon(icon)
+    return MiddleLabel(
+        prefix + Content(label), prefix=len(prefix.plain), filename=filename
+    )
 
 
 @rich.repr.auto
@@ -145,10 +153,7 @@ class PinnedSidebarOption(Option):
         """
         label = control(label)
         super().__init__(
-            prompt=Content.from_markup(
-                (f" [{icon[1]}]{icon[0]}[/]" if icon[1] else f" {icon[0]}") + " $name",
-                name=label,
-            ),
+            prompt=_file_label(icon, label, False),
             id=id,
         )
         self.label = label
@@ -163,7 +168,9 @@ class ArchiveFileListSelection(LazySelection):
             label: The text for the option
         """
         super().__init__(
-            prompt=lambda: _get_cached_icon(icon_factory()) + Content(control(label)),
+            prompt=lambda: _file_label(
+                icon_factory(), control(label), not label.endswith("/")
+            ),
             value="",
             disabled=True,
         )
@@ -211,7 +218,11 @@ class FileListSelectionWidget(LazySelection):
         )
 
     def get_prompt(self) -> Content:
-        return _get_cached_icon(self.__icon_factory()) + Content(self.__label)
+        return _file_label(
+            self.__icon_factory(),
+            self.__label,
+            not self.dir_entry.is_dir(follow_symlinks=False),
+        )
 
     def detail_cells(self, columns: tuple[details.DetailColumn, ...]) -> tuple[str, ...]:
         if self._detail_cells is None or self._detail_cells_key != columns:

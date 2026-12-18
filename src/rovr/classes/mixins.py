@@ -8,9 +8,10 @@ from rich.style import Style
 from textual.actions import SkipAction
 from textual.color import Color
 from textual.events import Key
-from textual.geometry import Region, Size, clamp
+from textual.geometry import Region, Size, Spacing, clamp
 from textual.strip import Strip
 from textual.style import Style as VisualStyle
+from textual.visual import Padding, Visual
 from textual.widgets import OptionList, SelectionList
 from textual.widgets.option_list import Option, OptionDoesNotExist
 from textual.widgets.selection_list import Selection
@@ -41,6 +42,17 @@ class DetailColumnRenderingMixin:
     """Right-aligned, fixed-width stat columns painted onto rendered option rows."""
 
     DETAIL_COMPONENT_PREFIX: str = ""
+
+    def _get_visual(self, option: Option) -> Visual:
+        visual = super()._get_visual(option)
+        if not hasattr(option, "detail_cells"):
+            return visual
+        columns = self._detail_columns()
+        fitted = details.fit_column_count(self.scrollable_content_region.width, columns)
+        if not fitted:
+            return visual
+        right = 1 + sum(column.width + 2 for column in columns[:fitted])
+        return Padding(visual, Spacing(0, right, 0, 0))
 
     def _detail_rich_style(self, component_class: str, base: Style) -> Style:
         """The row style with the component class's foreground and text style on top.

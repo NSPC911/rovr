@@ -221,6 +221,8 @@ class FileList(
         Returns:
             tuple[DetailColumn, ...]: The columns to render.
         """
+        if self.dummy:
+            return ()
         return _file_list_columns(details.get_detail_columns(), self._in_git_repo)
 
     def render_line(self, y: int) -> Strip:
@@ -319,6 +321,7 @@ class FileList(
             in_git_repo = statuses is not None
             if in_git_repo != self._in_git_repo:
                 self._in_git_repo = in_git_repo
+                self.app.call_from_thread(self._option_render_cache.clear)
                 dirty = True
             for option in file_options:
                 if worker.is_cancelled or options is not self._options:

@@ -6,11 +6,13 @@ from typing import Any
 
 from textual import events, on, work
 from textual.containers import VerticalGroup, VerticalScroll
+from textual.content import Content
 from textual.css.query import NoMatches
 from textual.widget import MountError
 from textual.widgets import Static
 from textual.worker import Worker, WorkerState, get_current_worker
 
+from rovr.classes.labels import MiddleLabel
 from rovr.classes.textual_options import FileListSelectionWidget
 from rovr.functions import utils
 from rovr.functions.path import get_birthtime, is_hidden_file
@@ -18,6 +20,11 @@ from rovr.variables.constants import config, scroll_bindings
 
 SPINNER = config["interface"]["spinner"]
 SPINNER_LENGTH = len(SPINNER)
+
+
+class MetadataValue(Static):
+    def render(self) -> MiddleLabel:
+        return MiddleLabel(Content(str(self.content)))
 
 
 class MetadataContainer(VerticalScroll, inherit_bindings=False):
@@ -241,7 +248,7 @@ class MetadataContainer(VerticalScroll, inherit_bindings=False):
             keys = VerticalGroup(*keys_list, id="metadata-keys")
             try:
                 values = VerticalGroup(
-                    *(Static(c, id=d) for c, d in values_list),
+                    *(MetadataValue(c, id=d) for c, d in values_list),
                     id="metadata-values",
                 )
                 self.app.call_from_thread(self.mount, keys, values)

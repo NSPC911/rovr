@@ -6,8 +6,10 @@ from subprocess import TimeoutExpired, run
 from typing import NamedTuple
 
 from rich.cells import cell_len
+from textual.content import Content
 from textual.widgets.option_list import Option
 
+from rovr.classes.labels import MiddleLabel
 from rovr.functions.utils import natural_size, strftime
 from rovr.variables.constants import config
 
@@ -55,9 +57,7 @@ def _pad(value: str, width: int) -> str:
         return ""
     length = cell_len(value)
     if length > width:
-        while value and cell_len(value) > width - 1:
-            value = value[:-1]
-        value += "…"
+        value = MiddleLabel(Content(value)).fit(width).plain
         length = cell_len(value)
     return " " * (width - length) + value
 

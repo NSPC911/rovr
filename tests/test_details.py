@@ -1,3 +1,9 @@
+from pathlib import Path
+
+import pytest
+from textual.content import Content
+
+from rovr.classes.labels import MiddleLabel
 from rovr.functions.details import (
     MIN_NAME_WIDTH,
     DetailColumn,
@@ -11,6 +17,28 @@ MTIME = DetailColumn("mtime", "Modified", 16, "")
 GIT = DetailColumn("git", "Git", 3, "")
 
 
+@pytest.mark.asyncio
+async def test_filename_fits_before_details(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rovr.app import Application
+    from rovr.functions import details
+
+    from .conftest import iter_until
+
+    monkeypatch.setattr(details, "get_detail_columns", lambda: (SIZE,))
+    name = "report" + "x" * 130 + "final.pdf"
+    (tmp_path / name).touch()
+    app = Application(str(tmp_path))
+    async with app.run_test(size=(143, 37)) as pilot:
+        await iter_until(pilot, lambda: app.file_list.option_count == 1)
+        row = app.file_list.render_line(0).text
+        assert "report" in row and "…" in row and "final.pdf" in row
+        assert row.split(".pdf")[1].strip()
+        await pilot.resize_terminal(110, 37)
+        assert "final.pdf" in app.file_list.render_line(0).text
+
+
 def test_pad_right_aligns() -> None:
     assert _pad("42K", 7) == "    42K"
 
@@ -21,14 +49,21 @@ def test_pad_width_equals_cell_len() -> None:
 
 
 def test_pad_truncates_with_ellipsis() -> None:
-    # When the width is smaller than the value, it should be truncated and end with an ellipsis.
-    assert _pad("longvalue", 5) == "long…"
+    assert _pad("longvalue", 5) == "lo…ue"
 
 
 def test_pad_handles_wide_chars() -> None:
     # Wide characters should be measured by their display width, not code-point count.
     assert _pad("日本語", 6) == "日本語"
-    assert _pad("日本語", 5) == "日本…"
+    assert _pad("日本語", 5) == "日…語"
+
+
+def test_middle_label_preserves_icon_and_extension_on_resize() -> None:
+    label = MiddleLabel(Content("  abcdefghijklmnop.pdf"), prefix=3, filename=True)
+    assert label.fit(15).plain == "  abc…nop.pdf"
+    assert label.fit(10).plain == "  a….pdf"
+    assert label.fit(30).plain == "  abcdefghijklmnop.pdf"
+    assert MiddleLabel(Content(".gitignore"), filename=True).fit(7).plain == ".gi…ore"
 
 
 def test_pad_width_zero_and_one() -> None:

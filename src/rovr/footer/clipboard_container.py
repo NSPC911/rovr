@@ -5,10 +5,12 @@ from typing import Any, ClassVar, Literal, cast
 from textual import events, work
 from textual.app import ComposeResult
 from textual.binding import BindingType
+from textual.content import Content
 from textual.reactive import reactive
 from textual.widgets import Button, ListItem, ListView, Static
 from textual.worker import Worker
 
+from rovr.classes.labels import MiddleLabel
 from rovr.classes.type_aliases import CallableNone
 from rovr.functions import icons
 from rovr.functions.path import control, normalise
@@ -21,6 +23,10 @@ def _clipboard_icon(icon: str) -> str:
     return get_icon("left") + icon + get_icon("right")
 
 
+def _clipboard_path(prefix: str, item: str) -> MiddleLabel:
+    return MiddleLabel(Content(f"{prefix} {item}"), prefix=len(prefix) + 1, filename=True)
+
+
 class ClipboardSelectionMark(Static):
     ALLOW_SELECT = False
     selected: reactive[bool] = reactive(False)
@@ -30,13 +36,13 @@ class ClipboardSelectionMark(Static):
         self.item = control(item)
         self.operation_icon = operation_icon
 
-    def render(self) -> str:
+    def render(self) -> MiddleLabel:
         get_icon = icons.get_toggle_button_icon
         inner = get_icon("inner_filled" if self.selected else "inner")
         indicator = _clipboard_icon(inner)
         if self.operation_icon is not None:
             indicator += f" {self.operation_icon}"
-        return f"{indicator} {self.item}"
+        return _clipboard_path(indicator, self.item)
 
 
 class ClipboardBlock(ListItem):
@@ -56,9 +62,7 @@ class ClipboardBlock(ListItem):
         ).data_bind(selected=ClipboardBlock.active)
         for index, item in enumerate(self.paths[1:4], 1):
             prefix = _clipboard_icon(icon if index == 1 else " ")
-            yield Static(
-                f"{prefix} {control(item)}", markup=False, classes="clipboard-path"
-            )
+            yield Static(_clipboard_path(prefix, control(item)), classes="clipboard-path")
         if len(self.paths) > 4:
             yield Static(
                 f"{_clipboard_icon(' ')} ... and {len(self.paths) - 4} more item{s(len(self.paths) - 4)}",

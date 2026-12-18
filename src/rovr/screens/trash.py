@@ -14,6 +14,7 @@ from textual.strip import Strip
 from textual.widgets import Button, SelectionList
 from textual.widgets.selection_list import Selection
 
+from rovr.classes.labels import MiddleLabel
 from rovr.classes.mixins import (
     Action,
     Actionable,
@@ -112,6 +113,9 @@ class TrashSelectionList(
         if self.highlighted is not None and 0 <= self.highlighted < self.option_count:
             return self.get_option_at_index(self.highlighted)
         return None
+
+    def _detail_columns(self) -> tuple[details.DetailColumn, ...]:
+        return TRASH_COLUMNS
 
     def render_line(self, y: int) -> Strip:
         return self.render_detail_columns(super().render_line(y), y, TRASH_COLUMNS)
@@ -221,6 +225,7 @@ class TrashScreen(Actionable, ModalScreen):
         # need to start with empty so no color is used
         prompt = Content(" ")
         prompt += Content.from_markup(f"[{color}]{icon}[/] " if color else f"{icon} ")
+        prefix = len(prompt.plain)
         if entry.original_path:
             location = path_utils.normalise(entry.original_path)
             if location == home:
@@ -232,7 +237,7 @@ class TrashScreen(Actionable, ModalScreen):
             prompt += Content.from_markup(
                 "[dim]$d[/]$p", d=path.join(parent, "") if parent else "", p=entry.name
             )
-        return prompt
+        return MiddleLabel(prompt, prefix=prefix, filename=not entry.is_dir)
 
     @work(thread=True)
     def reload_entries(self) -> None:

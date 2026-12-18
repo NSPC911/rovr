@@ -22,8 +22,7 @@ from rovr.classes.mixins import (
     SelectionNavigationMixin,
     SingleLineOptionLayoutMixin,
 )
-from rovr.functions import details as detail_utils
-from rovr.functions import icons as icon_utils
+from rovr.functions import details, icons
 from rovr.functions import path as path_utils
 from rovr.functions.utils import CallableNone, dismiss, get_shortcut, natural_size, s
 from rovr.variables.constants import bindings, config
@@ -32,14 +31,14 @@ from rovr.variables.maps import RovrVars
 home = path_utils.normalise(RovrVars.HOME)
 
 _datetime_format = config["metadata"]["datetime_format"]
-TRASH_COLUMNS: tuple[detail_utils.DetailColumn, ...] = (
-    detail_utils.DetailColumn(
+TRASH_COLUMNS: tuple[details.DetailColumn, ...] = (
+    details.DetailColumn(
         "mtime",
         "Deleted",
         max(7, cell_len(datetime.now().strftime(_datetime_format))),
         _datetime_format,
     ),
-    detail_utils.DetailColumn("size", "Size", 9, ""),
+    details.DetailColumn("size", "Size", 9, ""),
 )
 
 
@@ -50,9 +49,7 @@ class TrashSelection(Selection):
         super().__init__(prompt, value)
         self.entry = entry
 
-    def detail_cells(
-        self, columns: tuple[detail_utils.DetailColumn, ...]
-    ) -> tuple[str, ...]:
+    def detail_cells(self, columns: tuple[details.DetailColumn, ...]) -> tuple[str, ...]:
         """Format one fixed-width cell per column for this entry.
 
         Returns:
@@ -74,7 +71,7 @@ class TrashSelection(Selection):
                     config["metadata"]["filesize_suffix"],
                     config["metadata"]["filesize_decimals"],
                 )
-            cells.append(detail_utils._pad(value, column.width))
+            cells.append(details._pad(value, column.width))
         return tuple(cells)
 
 
@@ -210,16 +207,16 @@ class TrashScreen(Actionable, ModalScreen):
     @staticmethod
     def _entry_icon(entry: TrashEntry) -> tuple[str, str]:
         if entry.original_path is not None and entry.is_dir:
-            return icon_utils.get_icon_for_folder(entry.name, is_symlink=False)
-        return icon_utils.get_icon_for_file(entry.name, is_symlink=False)
+            return icons.get_icon_for_folder(entry.name, is_symlink=False)
+        return icons.get_icon_for_file(entry.name, is_symlink=False)
 
     def _format_entry(self, entry: TrashEntry) -> Content:
         from os import path
 
         if entry.original_path is not None and entry.is_dir:
-            icon, color = icon_utils.get_icon_for_folder(entry.name, is_symlink=False)
+            icon, color = icons.get_icon_for_folder(entry.name, is_symlink=False)
         else:
-            icon, color = icon_utils.get_icon_for_file(entry.name, is_symlink=False)
+            icon, color = icons.get_icon_for_file(entry.name, is_symlink=False)
 
         # need to start with empty so no color is used
         prompt = Content(" ")

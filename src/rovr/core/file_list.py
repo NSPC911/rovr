@@ -31,10 +31,8 @@ from rovr.classes.mixins import (
 from rovr.classes.session_manager import SessionManager, SessionOptionDict
 from rovr.classes.textual_options import FileListSelectionWidget
 from rovr.classes.type_aliases import Command
-from rovr.functions import details as detail_utils
+from rovr.functions import details, pins, utils
 from rovr.functions import path as path_utils
-from rovr.functions import pins as pin_utils
-from rovr.functions import utils
 from rovr.functions.cwd import getcwd
 from rovr.navigation_widgets import PathInput
 from rovr.state_manager import StateManager
@@ -49,8 +47,8 @@ from .file_list_right_click_menu import FileListRightClickMenu
 
 @lru_cache(maxsize=32)
 def _file_list_columns(
-    columns: tuple[detail_utils.DetailColumn, ...], in_git_repo: bool
-) -> tuple[detail_utils.DetailColumn, ...]:
+    columns: tuple[details.DetailColumn, ...], in_git_repo: bool
+) -> tuple[details.DetailColumn, ...]:
     return (
         columns
         if in_git_repo
@@ -217,13 +215,13 @@ class FileList(
         else:
             return None
 
-    def _detail_columns(self) -> tuple[detail_utils.DetailColumn, ...]:
+    def _detail_columns(self) -> tuple[details.DetailColumn, ...]:
         """The configured columns, with the git column hidden outside a work tree.
 
         Returns:
             tuple[DetailColumn, ...]: The columns to render.
         """
-        return _file_list_columns(detail_utils.get_detail_columns(), self._in_git_repo)
+        return _file_list_columns(details.get_detail_columns(), self._in_git_repo)
 
     def render_line(self, y: int) -> Strip:
         line = super().render_line(y)
@@ -233,7 +231,7 @@ class FileList(
         if not columns:
             return line
         width = self.scrollable_content_region.width
-        fitted = detail_utils.fit_column_count(width, columns)
+        fitted = details.fit_column_count(width, columns)
         if not fitted:
             return line
         try:
@@ -301,7 +299,7 @@ class FileList(
 
     @work(thread=True, exclusive=True, group="detail-fill")
     def fill_async_details(self) -> None:
-        column_types = {column.type for column in detail_utils.get_detail_columns()} & {
+        column_types = {column.type for column in details.get_detail_columns()} & {
             "size",
             "git",
         }
@@ -317,7 +315,7 @@ class FileList(
         dirty = False
         if "git" in column_types:
             cwd = path.dirname(file_options[0].dir_entry.path)
-            statuses = detail_utils.git_statuses(cwd)
+            statuses = details.git_statuses(cwd)
             in_git_repo = statuses is not None
             if in_git_repo != self._in_git_repo:
                 self._in_git_repo = in_git_repo
@@ -1012,9 +1010,9 @@ class FileList(
     # it being registered once instead of twice (you don't want to create
     # two items do you?)
     def action_toggle_pin(self) -> None:
-        pin_utils.toggle_pin(path.basename(getcwd()), getcwd())
+        pins.toggle_pin(path.basename(getcwd()), getcwd())
         with suppress(OSError):
-            setattr(self.app, "_pins_mtime", path.getmtime(pin_utils.PIN_PATH))
+            setattr(self.app, "_pins_mtime", path.getmtime(pins.PIN_PATH))
         self.app.query_one("PinnedSidebar").reload_pins()
 
     def action_copy(self) -> None:

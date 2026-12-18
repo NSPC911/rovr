@@ -11,9 +11,9 @@ from textual.worker import get_current_worker
 
 from rovr.classes.mixins import Action, Actionable, CursorNavigationMixin
 from rovr.classes.textual_options import PinnedSidebarOption
-from rovr.functions import icons as icon_utils
+from rovr.functions import icons
 from rovr.functions import path as path_utils
-from rovr.functions import pins as pin_utils
+from rovr.functions import pins as pin_util
 from rovr.variables.constants import bindings, config
 
 
@@ -42,7 +42,7 @@ class PinnedSidebar(
             FolderNotFileError: If the pin location is a file, and not a folder.
         """
         available_pins = cast(
-            pin_utils.PinsDict, globals().get("pins", pin_utils.load_pins())
+            pin_util.PinsDict, globals().get("pins", pin_util.load_pins())
         )
         pins = available_pins["pins"]
         default = available_pins["default"]
@@ -55,12 +55,12 @@ class PinnedSidebar(
         for default_folder in default:
             if not isinstance(default_folder["path"], str):
                 continue
-            if default_folder["path"] == pin_utils.TRASH:
-                new_id = f"{path_utils.compress(pin_utils.TRASH)}-default"
+            if default_folder["path"] == pin_util.TRASH:
+                new_id = f"{path_utils.compress(pin_util.TRASH)}-default"
                 if new_id not in id_list:
                     self.list_of_options.append(
                         PinnedSidebarOption(
-                            icon=icon_utils.get_icon("general", "trash"),
+                            icon=icons.get_icon("general", "trash"),
                             label=default_folder["name"]
                             if isinstance(default_folder["name"], str)
                             else "Trash",
@@ -83,13 +83,9 @@ class PinnedSidebar(
             ):
                 icon: tuple[str, str] = default_folder["icon"]
             elif path.isdir(default_folder["path"]):
-                icon: tuple[str, str] = icon_utils.get_icon_for_folder(
-                    default_folder["name"]
-                )
+                icon: tuple[str, str] = icons.get_icon_for_folder(default_folder["name"])
             else:
-                icon: tuple[str, str] = icon_utils.get_icon_for_file(
-                    default_folder["name"]
-                )
+                icon: tuple[str, str] = icons.get_icon_for_file(default_folder["name"])
             if not (
                 isinstance(default_folder["path"], str)
                 and isinstance(default_folder["name"], str)
@@ -129,9 +125,9 @@ class PinnedSidebar(
                 # just wont work when statically analysed.
                 icon = pin["icon"]
             elif path.isdir(pin["path"]):
-                icon: tuple[str, str] = icon_utils.get_icon_for_folder(pin["name"])
+                icon: tuple[str, str] = icons.get_icon_for_folder(pin["name"])
             else:
-                icon: tuple[str, str] = icon_utils.get_icon_for_file(pin["name"])
+                icon: tuple[str, str] = icons.get_icon_for_file(pin["name"])
             if not (isinstance(pin["path"], str) and isinstance(pin["name"], str)):
                 # just ignore, shouldn't happen
                 continue
@@ -166,7 +162,7 @@ class PinnedSidebar(
                 if new_id not in id_list:
                     new_options.append(
                         PinnedSidebarOption(
-                            icon=icon_utils.get_icon("folder", ":/drive:"),
+                            icon=icons.get_icon("folder", ":/drive:"),
                             label=drive,
                             id=new_id,
                         )
@@ -215,7 +211,7 @@ class PinnedSidebar(
         if not isinstance(event._sender, PinnedSidebar):
             self.app.file_list.focus()
         file_path = path_utils.decompress(selected_option.id.rsplit("-", 1)[0])
-        if file_path == pin_utils.TRASH:
+        if file_path == pin_util.TRASH:
             self.app.action_open_recycle_bin()
             return
         if not path.isdir(file_path):

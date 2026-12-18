@@ -45,8 +45,7 @@ from rovr.core import (
     PinnedSidebarContainer,
 )
 from rovr.footer import ProcessContainer
-from rovr.functions import icons
-from rovr.functions import pins as pin_utils
+from rovr.functions import icons, pins
 from rovr.functions.cwd import getcwd
 from rovr.functions.path import decompress, normalise, samefile
 from rovr.functions.themes import (
@@ -681,7 +680,7 @@ class DragAndDrop:
             if files:
                 dropped_paths = sorted(str(Path.from_uri(uri)) for uri in files)
                 if drop_to_pins:
-                    available_pins = pin_utils.pins or pin_utils.load_pins()
+                    available_pins = pins.pins or pins.load_pins()
                     existing_pins = {
                         normalise(pin["path"])
                         for pin in available_pins.get("pins", [])
@@ -691,7 +690,7 @@ class DragAndDrop:
                     for dropped_path in dropped_paths:
                         normalized = normalise(dropped_path)
                         if path.isdir(normalized) and normalized not in existing_pins:
-                            pin_utils.add_pin(
+                            pins.add_pin(
                                 path.basename(path.normpath(normalized)) or normalized,
                                 normalized,
                             )
@@ -699,7 +698,7 @@ class DragAndDrop:
                             added = True
                     if added:
                         with suppress(OSError):
-                            self._pins_mtime = path.getmtime(pin_utils.PIN_PATH)
+                            self._pins_mtime = path.getmtime(pins.PIN_PATH)
                         self.query_one(PinnedSidebar).reload_pins()
                     return
                 if self._drop_conflicts(dropped_paths, destination):

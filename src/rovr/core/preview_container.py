@@ -43,8 +43,7 @@ from rovr.components.text_preview import (
     _decode_text_preview,
 )
 from rovr.core import FileList
-from rovr.functions import cache, preview_utils, utils
-from rovr.functions import icons as icon_utils
+from rovr.functions import cache, icons, preview_utils, utils
 from rovr.functions import path as path_utils
 from rovr.functions.ansi import ansi_to_rich_text
 from rovr.variables.constants import (
@@ -292,11 +291,11 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 # also update option if necessary
                 if isinstance(
                     highlighted_option, FileListSelectionWidget
-                ) and highlighted_option.icon != icon_utils.get_icon(
+                ) and highlighted_option.icon != icons.get_icon(
                     "general", "broken_symlink"
                 ):
                     highlighted_option.set_icon(
-                        icon_utils.get_icon("general", "broken_symlink")
+                        icons.get_icon("general", "broken_symlink")
                     )
             else:
                 static.update("This file no longer exists...")
@@ -862,8 +861,8 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
 
             def get_archive_icon(target_file_path: str) -> tuple[str, str]:
                 if target_file_path.endswith("/"):
-                    return icon_utils.get_icon_for_folder(target_file_path.strip("/"))
-                return icon_utils.get_icon_for_file(target_file_path)
+                    return icons.get_icon_for_folder(target_file_path.strip("/"))
+                return icons.get_icon_for_file(target_file_path)
 
             file_list_length = len(self._current_content)
             start_time = time()

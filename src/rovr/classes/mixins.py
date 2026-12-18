@@ -15,8 +15,7 @@ from textual.widgets import OptionList, SelectionList
 from textual.widgets.option_list import Option, OptionDoesNotExist
 from textual.widgets.selection_list import Selection
 
-from rovr.functions import details as detail_utils
-from rovr.functions import icons as icon_utils
+from rovr.functions import details, icons
 from rovr.functions.utils import check_key
 from rovr.variables.constants import config
 
@@ -61,7 +60,7 @@ class DetailColumnRenderingMixin:
             Strip: The row with its detail columns, or `line` untouched.
         """
         width = self.scrollable_content_region.width
-        fitted = detail_utils.fit_column_count(width, columns)
+        fitted = details.fit_column_count(width, columns)
         if not fitted:
             return line
         try:
@@ -100,10 +99,10 @@ class DetailColumnRenderingMixin:
             str: The full-width header text.
         """
         width = self.scrollable_content_region.width
-        fitted = detail_utils.fit_column_count(width, columns)
+        fitted = details.fit_column_count(width, columns)
         gutter = self._get_left_gutter_width()
         labels = "  ".join(
-            detail_utils._pad(column.label, column.width) for column in columns[:fitted]
+            details._pad(column.label, column.width) for column in columns[:fitted]
         )
         left = " " * gutter + "   Name"
         if labels:
@@ -182,14 +181,14 @@ class CheckboxRenderingMixin:
         if getattr(self, "dummy", False) or not getattr(self, "select_mode", True):
             return 0
 
-        icons = [
-            icon_utils.get_toggle_button_icon("left"),
-            icon_utils.get_toggle_button_icon("inner"),
-            icon_utils.get_toggle_button_icon("right"),
+        ic = [
+            icons.get_toggle_button_icon("left"),
+            icons.get_toggle_button_icon("inner"),
+            icons.get_toggle_button_icon("right"),
             " ",
         ]
 
-        return len("".join(icons))
+        return len("".join(ic))
 
     def super_render_line(self, y: int, selection_style: str = "") -> Strip:
         line_number = self.scroll_offset.y + y
@@ -270,23 +269,23 @@ class CheckboxRenderingMixin:
         button_style = underlying_style + Style(meta={"option": selection_index})
 
         # Get checkbox icons
-        icons = [
-            icon_utils.get_toggle_button_icon("left"),
-            icon_utils.get_toggle_button_icon("inner"),
-            icon_utils.get_toggle_button_icon("right"),
+        ic = [
+            icons.get_toggle_button_icon("left"),
+            icons.get_toggle_button_icon("inner"),
+            icons.get_toggle_button_icon("right"),
             " ",
         ]
 
         return Strip([
-            Segment(icons[0], style=side_style),
+            Segment(ic[0], style=side_style),
             Segment(
-                icon_utils.get_toggle_button_icon("inner_filled")
+                icons.get_toggle_button_icon("inner_filled")
                 if selection.value in self._selected
-                else icons[1],
+                else ic[1],
                 style=button_style,
             ),
-            Segment(icons[2], style=side_style),
-            Segment(icons[3], style=underlying_style),
+            Segment(ic[2], style=side_style),
+            Segment(ic[3], style=underlying_style),
             *line,
         ])
 

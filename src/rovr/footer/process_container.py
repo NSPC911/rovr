@@ -34,7 +34,7 @@ import rovr.screens as screens
 from rovr import RESOURCE_PACKAGE
 from rovr.classes.mixins import Action, Actionable
 from rovr.classes.type_aliases import BarPanicDismissible, BarPanicNotify, CallableNone
-from rovr.functions import icons as icons
+from rovr.functions import icons
 from rovr.functions import path as path_utils
 from rovr.functions.cwd import getcwd
 from rovr.functions.utils import dump_on_exc, is_being_used, should_cancel

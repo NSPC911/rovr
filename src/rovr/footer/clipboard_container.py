@@ -10,14 +10,14 @@ from textual.widgets import Button, ListItem, ListView, Static
 from textual.worker import Worker
 
 from rovr.classes.type_aliases import CallableNone
-from rovr.functions import icons as icon_utils
+from rovr.functions import icons
 from rovr.functions.path import control, normalise
 from rovr.functions.utils import s
 from rovr.variables.constants import bindings, config
 
 
 def _clipboard_icon(icon: str) -> str:
-    get_icon = icon_utils.get_toggle_button_icon
+    get_icon = icons.get_toggle_button_icon
     return get_icon("left") + icon + get_icon("right")
 
 
@@ -31,7 +31,7 @@ class ClipboardSelectionMark(Static):
         self.operation_icon = operation_icon
 
     def render(self) -> str:
-        get_icon = icon_utils.get_toggle_button_icon
+        get_icon = icons.get_toggle_button_icon
         inner = get_icon("inner_filled" if self.selected else "inner")
         indicator = _clipboard_icon(inner)
         if self.operation_icon is not None:
@@ -50,7 +50,7 @@ class ClipboardBlock(ListItem):
         self.type_of_selection: Literal["copy", "cut"] = type_of_selection
 
     def compose(self) -> ComposeResult:
-        icon = icon_utils.get_icon("general", self.type_of_selection)[0]
+        icon = icons.get_icon("general", self.type_of_selection)[0]
         yield ClipboardSelectionMark(
             self.paths[0], operation_icon=icon if len(self.paths) == 1 else None
         ).data_bind(selected=ClipboardBlock.active)

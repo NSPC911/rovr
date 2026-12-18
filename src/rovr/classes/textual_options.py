@@ -11,8 +11,7 @@ from textual.widgets.option_list import Option
 from textual.widgets.selection_list import Selection, SelectionType
 from textual_autocomplete import DropdownItem
 
-from rovr.functions import details as detail_utils
-from rovr.functions import icons as icon_utils
+from rovr.functions import details, icons
 from rovr.functions.cwd import getcwd
 from rovr.functions.path import control, is_hidden_file
 
@@ -194,7 +193,7 @@ class FileListSelectionWidget(LazySelection):
         self.folder_item_count: int | None = None
         self.git_status: str = ""
         self._detail_cells: tuple[str, ...] | None = None
-        self._detail_cells_key: tuple[detail_utils.DetailColumn, ...] | None = None
+        self._detail_cells_key: tuple[details.DetailColumn, ...] | None = None
         this_id = str(id(self))
         self.__icon_factory = icon_factory
         self.__label = self.label = control(label)
@@ -214,11 +213,9 @@ class FileListSelectionWidget(LazySelection):
     def get_prompt(self) -> Content:
         return _get_cached_icon(self.__icon_factory()) + Content(self.__label)
 
-    def detail_cells(
-        self, columns: tuple[detail_utils.DetailColumn, ...]
-    ) -> tuple[str, ...]:
+    def detail_cells(self, columns: tuple[details.DetailColumn, ...]) -> tuple[str, ...]:
         if self._detail_cells is None or self._detail_cells_key != columns:
-            self._detail_cells = detail_utils.detail_cells(self.dir_entry, self, columns)
+            self._detail_cells = details.detail_cells(self.dir_entry, self, columns)
             self._detail_cells_key = columns
         return self._detail_cells
 
@@ -335,7 +332,7 @@ class OptionWithValue(LazyOption):
 
 class PathDropdownItem(DropdownItem):
     def __init__(self, completion: str, path: str) -> None:
-        icon = icon_utils.get_icon_for_folder(path)
+        icon = icons.get_icon_for_folder(path)
         prefix = _get_cached_icon(icon)
         super().__init__(control(completion), prefix)
         self.path = completion
@@ -348,7 +345,7 @@ class PathDropdownItem(DropdownItem):
 class PaddedOption(Option):
     def __init__(self, prompt: VisualType) -> None:
         if isinstance(prompt, str):
-            icon = icon_utils.get_icon_smart(prompt)
+            icon = icons.get_icon_smart(prompt)
             # the icon is under the assumption that the user has navigated to
             # the directory with the file, which means they rendered the icon
             # for the file already, so theoretically, no need to re-render it here
@@ -359,9 +356,9 @@ class PaddedOption(Option):
 class PasteScreenOption(Option):
     def __init__(self, loc: VisualType, copy_or_cut: Literal["copy", "cut"]) -> None:
         if isinstance(loc, str):
-            icon = icon_utils.get_icon_smart(loc)
+            icon = icons.get_icon_smart(loc)
 
-            copy_cut_icon = icon_utils.get_icon("general", copy_or_cut)[0]
+            copy_cut_icon = icons.get_icon("general", copy_or_cut)[0]
             # check existence of file, and if so, turn it red
             basename = path.basename(path.normpath(loc))
             if (

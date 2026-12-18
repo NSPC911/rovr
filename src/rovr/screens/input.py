@@ -9,7 +9,7 @@ from textual.validation import Length
 from textual.widgets import Input, Label
 
 from rovr.classes.textual_validators import ControlHighlighter
-from rovr.functions import icons as icon_utils
+from rovr.functions import icons
 from rovr.functions.path import PATH_SEPARATORS, sanitize_path_input
 from rovr.functions.utils import dismiss
 
@@ -47,7 +47,7 @@ class ModalInput(ModalScreen, inherit_bindings=False):
         self.is_folder = is_folder
         if self.is_path:
             self.icon_widget = Label(
-                f" {icon_utils.get_icon('file', 'default')[0]} ",
+                f" {icons.get_icon('file', 'default')[0]} ",
                 id="icon",
                 shrink=True,
                 classes="system",
@@ -104,13 +104,13 @@ class ModalInput(ModalScreen, inherit_bindings=False):
         if self.is_path:
             if event.value.endswith(PATH_SEPARATORS):
                 # dir
-                icon = icon_utils.get_icon_for_folder(event.value[:-1])
+                icon = icons.get_icon_for_folder(event.value[:-1])
             elif self.is_folder:
                 # dir
-                icon = icon_utils.get_icon_for_folder(event.value)
+                icon = icons.get_icon_for_folder(event.value)
             else:
                 # file
-                icon = icon_utils.get_icon_for_file(event.value, False)
+                icon = icons.get_icon_for_file(event.value, False)
             self.icon_widget.update(
                 Content.from_markup(
                     f" [{icon[1]}]{icon[0]}[{icon[1]}] " if icon[1] else f" {icon[0]} "

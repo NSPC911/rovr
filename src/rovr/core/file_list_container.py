@@ -4,8 +4,7 @@ from textual.containers import VerticalGroup
 from textual.widgets import Static
 
 from rovr.components.search_container import SearchInput
-from rovr.functions import details as detail_utils
-from rovr.functions import icons
+from rovr.functions import details, icons
 
 from .file_list import FileList
 
@@ -27,12 +26,12 @@ class FileListContainer(VerticalGroup):
         yield SearchInput(
             placeholder=f"({icons.get_icon('general', 'search')[0]}) Search something..."
         )
-        if detail_utils.get_detail_columns():
+        if details.get_detail_columns():
             yield self.details_header
         yield self.filelist
 
     def update_details_header(self) -> None:
-        if detail_utils.get_detail_columns():
+        if details.get_detail_columns():
             self.details_header.update(self.filelist.details_header_text())
 
     def on_mount(self) -> None:

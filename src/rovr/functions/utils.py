@@ -127,6 +127,26 @@ def is_archive(path_str: str) -> bool:
     if not os.path.isfile(path_str):
         return False
 
+    from shutil import which
+
+    from rovr.variables.constants import config
+
+    sz = config["plugins"]["7zip"]
+
+    if sz["enabled"] and which(sz["executable"]):
+        import subprocess
+
+        try:
+            subprocess.run(
+                (sz["executable"], "l", path_str),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                stdin=subprocess.DEVNULL,
+                check=True,
+            )
+            return True
+        except subprocess.CalledProcessError:
+            pass
     from multiarchive import Archive
 
     try:

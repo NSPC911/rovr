@@ -1895,6 +1895,28 @@
               "description": "ImageMagick executable name or path."
             }
           }
+        },
+        "7zip": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true,
+              "description": "Enable 7zip for archive previewing, extracting and compressing"
+            },
+            "executable": {
+              "type": "string",
+              "default": "7z",
+              "description": "7zip executable name or path."
+            },
+            "threads": {
+              "type": "integer",
+              "default": 4,
+              "description": "The number of threads to use for 7zip operations.",
+              "minimum": 1
+            }
+          }
         }
       }
     }

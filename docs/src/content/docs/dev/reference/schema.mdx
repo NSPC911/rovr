@@ -6028,6 +6028,7 @@ Must be one of:
 | [file_one](#plugins_file_one) | object |                   |
 | [resvg](#plugins_resvg)       | object |                   |
 | [magick](#plugins_magick)     | object |                   |
+| [7zip](#plugins_7zip)         | object |                   |
 
 ### <a name="plugins_zoxide"></a>7.1. Property `Rovr Config > plugins > zoxide`
 
@@ -6772,5 +6773,53 @@ Must be one of:
 | **Default**  | `"magick"` |
 
 **Description:** ImageMagick executable name or path.
+
+### <a name="plugins_7zip"></a>7.10. Property `Rovr Config > plugins > 7zip`
+
+|                           |             |
+| ------------------------- | ----------- |
+| **Type**                  | `object`    |
+| **Required**              | No          |
+| **Additional properties** | Not allowed |
+
+| Property                               | Type    | Title/Description                                              |
+| -------------------------------------- | ------- | -------------------------------------------------------------- |
+| [enabled](#plugins_7zip_enabled)       | boolean | Enable 7zip for archive previewing, extracting and compressing |
+| [executable](#plugins_7zip_executable) | string  | 7zip executable name or path.                                  |
+| [threads](#plugins_7zip_threads)       | integer | The number of threads to use for 7zip operations.              |
+
+#### <a name="plugins_7zip_enabled"></a>7.10.1. Property `Rovr Config > plugins > 7zip > enabled`
+
+|              |           |
+| ------------ | --------- |
+| **Type**     | `boolean` |
+| **Required** | No        |
+| **Default**  | `true`    |
+
+**Description:** Enable 7zip for archive previewing, extracting and compressing
+
+#### <a name="plugins_7zip_executable"></a>7.10.2. Property `Rovr Config > plugins > 7zip > executable`
+
+|              |          |
+| ------------ | -------- |
+| **Type**     | `string` |
+| **Required** | No       |
+| **Default**  | `"7z"`   |
+
+**Description:** 7zip executable name or path.
+
+#### <a name="plugins_7zip_threads"></a>7.10.3. Property `Rovr Config > plugins > 7zip > threads`
+
+|              |           |
+| ------------ | --------- |
+| **Type**     | `integer` |
+| **Required** | No        |
+| **Default**  | `4`       |
+
+**Description:** The number of threads to use for 7zip operations.
+
+| Restrictions |        |
+| ------------ | ------ |
+| **Minimum**  | &ge; 1 |
 
 ---

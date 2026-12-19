@@ -363,6 +363,20 @@ class ProcessContainer(Actionable, VerticalScroll):
             else:
                 bar.progress_bar.gradient = None
 
+    def action_delete(self) -> None:
+        self.remove_children(".done, .error")
+
+    def push_screen(self, screen: Screen) -> ScreenResultType:
+        """Push a screen onto the screen stack.
+
+        Args:
+            screen (Screen): The screen to push.
+
+        Returns:
+            ScreenResultType: The result of the screen when it is popped off the stack.
+        """
+        return self.app.call_from_thread(self.app.push_screen_wait, screen)
+
     def handle_file_in_use_error(
         self,
         action_on_file_in_use: str,
@@ -1503,17 +1517,3 @@ class ProcessContainer(Actionable, VerticalScroll):
                     exceptions=failures,
                     action="download",
                 )
-
-    def action_delete(self) -> None:
-        self.remove_children(".done, .error")
-
-    def push_screen(self, screen: Screen) -> ScreenResultType:
-        """Push a screen onto the screen stack.
-
-        Args:
-            screen (Screen): The screen to push.
-
-        Returns:
-            ScreenResultType: The result of the screen when it is popped off the stack.
-        """
-        return self.app.call_from_thread(self.app.push_screen_wait, screen)

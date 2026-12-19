@@ -204,6 +204,15 @@ r""" Default value of the field path 'Rovr Config metadata filesize_decimals' ""
 _ROVR_CONFIG_METADATA_FILESIZE_SUFFIX_DEFAULT = "decimal"
 r""" Default value of the field path 'Rovr Config metadata filesize_suffix' """
 
+_ROVR_CONFIG_PLUGINS_7ZIP_ENABLED_DEFAULT = True
+r""" Default value of the field path 'Rovr Config plugins 7zip enabled' """
+
+_ROVR_CONFIG_PLUGINS_7ZIP_EXECUTABLE_DEFAULT = "7z"
+r""" Default value of the field path 'Rovr Config plugins 7zip executable' """
+
+_ROVR_CONFIG_PLUGINS_7ZIP_THREADS_DEFAULT = 4
+r""" Default value of the field path 'Rovr Config plugins 7zip threads' """
+
 _ROVR_CONFIG_PLUGINS_BAT_CHUNK_SIZE_DEFAULT = 384
 r""" Default value of the field path 'Rovr Config plugins bat chunk_size' """
 
@@ -1365,16 +1374,45 @@ r"""The values for the 'The filesize suffix to follow' enum"""
 _ROVRCONFIGMETADATAFILESIZESUFFIX_GNU: Literal["gnu"] = "gnu"
 r"""The values for the 'The filesize suffix to follow' enum"""
 
-class _RovrConfigPlugins(TypedDict, total=False):
-    zoxide: "_RovrConfigPluginsZoxide"
-    bat: "_RovrConfigPluginsBat"
-    ffmpeg: "_RovrConfigPluginsFfmpeg"
-    fd: "_RovrConfigPluginsFd"
-    rg: "_RovrConfigPluginsRg"
-    poppler: "_RovrConfigPluginsPoppler"
-    file_one: "_RovrConfigPluginsFileOne"
-    resvg: "_RovrConfigPluginsResvg"
-    magick: "_RovrConfigPluginsMagick"
+_RovrConfigPlugins = TypedDict(
+    "_RovrConfigPlugins",
+    {
+        "zoxide": "_RovrConfigPluginsZoxide",
+        "bat": "_RovrConfigPluginsBat",
+        "ffmpeg": "_RovrConfigPluginsFfmpeg",
+        "fd": "_RovrConfigPluginsFd",
+        "rg": "_RovrConfigPluginsRg",
+        "poppler": "_RovrConfigPluginsPoppler",
+        "file_one": "_RovrConfigPluginsFileOne",
+        "resvg": "_RovrConfigPluginsResvg",
+        "magick": "_RovrConfigPluginsMagick",
+        "7zip": "_RovrConfigPlugins7Zip",
+    },
+    total=False,
+)
+
+class _RovrConfigPlugins7Zip(TypedDict, total=False):
+    enabled: bool
+    r"""
+    Enable 7zip for archive previewing, extracting and compressing
+
+    default: True
+    """
+
+    executable: str
+    r"""
+    7zip executable name or path.
+
+    default: 7z
+    """
+
+    threads: int
+    r"""
+    The number of threads to use for 7zip operations.
+
+    default: 4
+    minimum: 1
+    """
 
 class _RovrConfigPluginsBat(TypedDict, total=False):
     enabled: bool

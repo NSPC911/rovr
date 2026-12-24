@@ -13,6 +13,7 @@
       "enum": [
         "text",
         "image",
+        "magick",
         "pdf",
         "archive",
         "folder",

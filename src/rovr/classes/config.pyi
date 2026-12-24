@@ -20,6 +20,7 @@ class RovrConfig(TypedDict, total=False):
 _DefaultPreviews = (
     Literal["text"]
     | Literal["image"]
+    | Literal["magick"]
     | Literal["pdf"]
     | Literal["archive"]
     | Literal["folder"]
@@ -31,6 +32,8 @@ _DefaultPreviews = (
 _DEFAULTPREVIEWS_TEXT: Literal["text"] = "text"
 r"""The values for the '_DefaultPreviews' enum"""
 _DEFAULTPREVIEWS_IMAGE: Literal["image"] = "image"
+r"""The values for the '_DefaultPreviews' enum"""
+_DEFAULTPREVIEWS_MAGICK: Literal["magick"] = "magick"
 r"""The values for the '_DefaultPreviews' enum"""
 _DEFAULTPREVIEWS_PDF: Literal["pdf"] = "pdf"
 r"""The values for the '_DefaultPreviews' enum"""

@@ -9,6 +9,7 @@ from functools import partial
 from io import BytesIO
 from math import ceil
 from os import path
+from shutil import which
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic, time
 from typing import IO, Awaitable, Callable, Literal, TypeVar, cast, overload
@@ -74,6 +75,11 @@ image_widget = (
         ("" if image_protocol == "Auto" else image_protocol) + "Image"
     ]
 )
+
+
+def can_magick() -> bool:
+    settings = config["plugins"]["magick"]
+    return settings["enabled"] and which(settings["executable"]) is not None
 
 
 class LoadingPreview(Static):
@@ -542,11 +548,40 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             )
             return
 
+    def _cache_magick_preview(self, source: str, cache_path: str) -> bool:
+        if not can_magick():
+            return False
+
+        width, height = preview_utils.MAX_IMAGE_SIZE
+        output = cache_path + ".png"
+        try:
+            # TODO: support multi-image HEICs
+            proc = subprocess.run(
+                [config["plugins"]["magick"]["executable"], source + "[0]"]
+                + ["-resize", f"{width}x{height}>", output],
+                capture_output=True,
+                timeout=15,
+            )
+            if proc.returncode == 0:
+                os.replace(output, cache_path)
+                return True
+        except subprocess.TimeoutExpired:
+            pass
+        except FileNotFoundError:
+            self.notify(
+                "ImageMagick executable not found. Please check your configuration.",
+                title="ImageMagick Error",
+                severity="error",
+            )
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(output)
+        return False
+
     def show_image_preview(
         self,
-        magicked: bool = False,
         title: bool = True,
         cache_source: CacheSource | None = None,
+        magick: bool = False,
     ) -> None:
         """Show image preview. Runs in a thread.
 
@@ -564,9 +599,12 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 os.stat(self._current_file_path),
                 self.IMAGE_CACHE_SIGNATURE,
             )
-            cache_type = "custom-image" if cache_source else "image"
+            cache_type = "magick" if magick else "image"
+            if cache_source:
+                cache_type = "custom-image"
             pil_object = cache._load_image(realpath, cache_type, stat_res, sig)
-            if pil_object is None:
+            error = "Cannot render image with ImageMagick."
+            if pil_object is None and not magick:
                 if self.app.MULTIPROCESSING_PROCESS_ALLOWED:
                     try:
                         pil_object = preview_utils.resample_file(self._current_file_path)
@@ -583,55 +621,14 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                     return
                 cache._save_image(realpath, cache_type, stat_res, pil_object, sig)
         except (UnidentifiedImageError, NotImplementedError) as exc:
-            utils.check_cancel()
-            from shutil import which
-
-            if (
-                not magicked
-                and config["plugins"]["magick"]["enabled"]
-                and which(config["plugins"]["magick"]["executable"])
-            ):
-                cache_path = cache._cache_path(realpath, cache_type, stat_res, sig)
-                try:
-                    proc = subprocess.run(
-                        [
-                            config["plugins"]["magick"]["executable"],
-                            # TODO: multi-image heics are a thing, how to support?
-                            # refactor pdf to be more generic?
-                            self._current_file_path + "[0]",
-                            "-resize",
-                            f"{preview_utils.MAX_IMAGE_SIZE[0]}x{preview_utils.MAX_IMAGE_SIZE[1]}>",
-                            cache_path + ".png",
-                        ],
-                        capture_output=True,
-                        timeout=15,
-                    )
-                    if proc.returncode == 0:
-                        os.replace(cache_path + ".png", cache_path)
-                        self.show_image_preview(True, title, cache_source)
-                        return
-                except subprocess.TimeoutExpired:
-                    pass
-                except FileNotFoundError:
-                    self.notify(
-                        "ImageMagick executable not found. Please check your configuration.",
-                        title="ImageMagick Error",
-                        severity="error",
-                    )
-                if os.path.exists(cache_path + ".png"):
-                    os.remove(cache_path + ".png")
-            self.call_from_thread(self.remove_children)
-            self.call_from_thread(
-                self.mount,
-                Static(
-                    f"Cannot render image (is the encoding wrong?)\nMIME Type: {self._mime_type}"
-                    if isinstance(exc, UnidentifiedImageError)
-                    else f"Cannot render image\nContains {exc}",
-                    classes="special",
-                    markup=False,
-                ),
+            with open(realpath, "rb") as f:
+                header = f.read(16)
+            error = (
+                f"Cannot render image (is the encoding wrong?)\nMIME Type: {self._mime_type}\nHeader: {header}"
+                if isinstance(exc, UnidentifiedImageError)
+                else f"Cannot render image\nContains {exc}"
             )
-            return
+            pil_object = None
         except FileNotFoundError:
             utils.check_cancel()
             self.call_from_thread(self.remove_children)
@@ -640,6 +637,22 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 Static(self._preview_texts["error"], classes="special", markup=False),
             )
             return
+
+        if pil_object is None:
+            utils.check_cancel()
+            if self._cache_magick_preview(
+                self._current_file_path,
+                cache._cache_path(realpath, cache_type, stat_res, sig),
+            ):
+                utils.check_cancel()
+                pil_object = cache._load_image(realpath, cache_type, stat_res, sig)
+            if pil_object is None:
+                self.call_from_thread(self.remove_children)
+                self.call_from_thread(
+                    self.mount,
+                    Static(error, classes="special", markup=False),
+                )
+                return
 
         if image_widget := self.get_child(".image_preview"):
             utils.check_cancel()
@@ -1145,9 +1158,9 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         if file_type == "folder":
             self.log("Showing folder preview")
             self.show_folder_preview(file_path)
-        elif file_type == "image":
-            self.log("Showing image preview")
-            self.show_image_preview()
+        elif file_type in ("image", "magick"):
+            self.log(f"Showing {file_type} preview")
+            self.show_image_preview(magick=file_type == "magick")
         elif file_type == "video":
             self.show_video_preview(file_path, self._video_position)
         elif file_type == "archive":

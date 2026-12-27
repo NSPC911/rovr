@@ -43,6 +43,7 @@ from rovr.variables.constants import config
 
 WIN32 = sys.platform == "win32"
 P = TypeVar("P")
+type ConflictAction = Literal["overwrite", "rename", "skip", "cancel"]
 
 
 class ThickBar(BarRenderable):
@@ -80,6 +81,21 @@ class ProcessProgressBar(ProgressBar):
         elif self.total == 0:
             return 1.0
         return None
+
+
+def is_link(item: str) -> bool:
+    return path.islink(item) or path.isjunction(item)
+
+
+def is_real_dir(item: str) -> bool:
+    return not is_link(item) and path.isdir(item)
+
+
+def unlink(item: str) -> None:
+    if path.isjunction(item):
+        os.rmdir(item)
+    else:
+        os.unlink(item)
 
 
 def is_path_in_directory(parent: str, child: str, resolve: bool = True) -> bool:
@@ -341,6 +357,19 @@ class ProgressBarContainer(VerticalGroup, inherit_bindings=False):
         )
         self.app.Clipboard.checker_wrapper()
 
+    def complete(self, action: str, errors: list[tuple[str, Exception]]) -> bool:
+        if not errors:
+            self.ok()
+            return True
+        message = f"Failed to {action} {len(errors)} items"
+        self.panic(
+            notify={"message": f"{message}.", "title": f"{action.capitalize()} Error"},
+            bar_text=message,
+            exceptions=errors,
+            action=action,
+        )
+        return False
+
 
 class ProcessContainer(Actionable, VerticalScroll):
     key_contexts = ("processes", "scroll")
@@ -349,7 +378,48 @@ class ProcessContainer(Actionable, VerticalScroll):
 
     def __init__(self) -> None:
         super().__init__(id="processes")
-        self.mount_bar = lambda bar: self.app.call_from_thread(self.mount, bar, before=0)
+
+    def mount_bar(
+        self,
+        label: str,
+        icon: str,
+        *,
+        total: int | None = None,
+        advance_interval: float = 0,
+    ) -> ProgressBarContainer:
+        bar = ProgressBarContainer(
+            label=label, classes="active", total=total, advance_interval=advance_interval
+        )
+        self.app.call_from_thread(self.mount, bar, before=0)
+        bar.set_icon(icons.get_icon("general", icon)[0])
+        return bar
+
+    def get_conflict_resolver(self) -> Callable[..., ConflictAction]:
+        remembered: ConflictAction | None = None
+
+        def ask(
+            message: str,
+            *,
+            allow_overwrite: bool,
+            border_subtitle: str,
+            border_title: str = "",
+        ) -> ConflictAction:
+            nonlocal remembered
+            if remembered is not None and (allow_overwrite or remembered != "overwrite"):
+                return remembered
+            response: screens.FileNameConflict.ReturnType = self.push_screen(
+                screens.FileNameConflict(
+                    message,
+                    border_title=border_title,
+                    border_subtitle=border_subtitle,
+                    allow_overwrite=allow_overwrite,
+                )
+            )
+            if response["same_for_next"]:
+                remembered = response["value"]
+            return response["value"]
+
+        return ask
 
     def watch_theme(self, theme: str) -> None:
         error_gradient = ProgressBarContainer.get_gradient(self, "error")
@@ -417,24 +487,17 @@ class ProcessContainer(Actionable, VerticalScroll):
         """
 
         def work_size(item: str) -> int:
-            if path.islink(item) or path.isjunction(item) or not path.isdir(item):
+            if not is_real_dir(item):
                 return 1
             size = 1
             for root, dirs, file_names in os.walk(item, topdown=True):
                 size += len(dirs) + len(file_names)
-                dirs[:] = [
-                    name
-                    for name in dirs
-                    if not path.islink(path.join(root, name))
-                    and not path.isjunction(path.join(root, name))
-                ]
+                dirs[:] = [name for name in dirs if not is_link(path.join(root, name))]
             return size
 
-        bar = ProgressBarContainer(
-            label="Getting files to delete...", classes="active", advance_interval=0.25
+        bar = self.mount_bar(
+            "Getting files to delete...", "delete", advance_interval=0.25
         )
-        self.mount_bar(bar)
-        bar.set_icon(icons.get_icon("general", "delete")[0])
         bar.set_progress(total=sum(map(work_size, files)))
         errors: list[tuple[str, Exception]] = []
 
@@ -444,20 +507,13 @@ class ProcessContainer(Actionable, VerticalScroll):
             nonlocal action_on_file_in_use
 
             bar.set_text(item)
-
-            def remove() -> None:
-                if path.isjunction(item):
-                    os.rmdir(item)
-                else:
-                    os.unlink(item)
-
             try:
-                remove()
+                unlink(item)
             except PermissionError as exc:
                 if is_being_used(exc) and WIN32:
                     try:
                         action, action_on_file_in_use = self.handle_file_in_use_error(
-                            action_on_file_in_use, item, remove
+                            action_on_file_in_use, item, partial(unlink, item)
                         )
                     except Exception as retry_exc:
                         errors.append((item, retry_exc))
@@ -472,7 +528,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                     raise
                 elif path_utils.force_obtain_write_permission(item):
                     try:
-                        remove()
+                        unlink(item)
                     except Exception as retry_exc:
                         errors.append((item, retry_exc))
                         return True
@@ -489,19 +545,14 @@ class ProcessContainer(Actionable, VerticalScroll):
             return True
 
         for file in files:
-            if should_cancel():
-                bar.panic(bar_text="Worker Cancelled.")
+            if panic_cancel(bar):
                 # use break so errors can still be reported if any
                 break
             if not path.lexists(file):
                 # ignore
                 bar.advance()
                 continue
-            elif path.islink(file) or path.isjunction(file):
-                if not remove_file(file):
-                    return
-                continue
-            elif path.isdir(file):
+            elif is_real_dir(file):
                 bar.set_text(file)
                 if shutil.rmtree.avoids_symlink_attacks:
                     size = work_size(file)
@@ -530,7 +581,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                             if panic_cancel(bar):
                                 return
                             dir_path = path.join(root, name)
-                            if path.islink(dir_path) or path.isjunction(dir_path):
+                            if is_link(dir_path):
                                 dirs.remove(name)
                                 if not remove_file(dir_path):
                                     return
@@ -561,18 +612,8 @@ class ProcessContainer(Actionable, VerticalScroll):
         if not files:
             # this cannot happen, but just as an easter egg
             bar.ok("Successfully deleted nothing!")
-        if errors:
-            bar.panic(
-                notify={
-                    "message": f"Failed to delete {len(errors)} items.",
-                    "title": "Delete Error",
-                },
-                bar_text=f"Failed to delete {len(errors)} items",
-                exceptions=errors,
-                action="delete",
-            )
         else:
-            bar.ok()
+            bar.complete("delete", errors)
 
         import gc
 
@@ -594,14 +635,12 @@ class ProcessContainer(Actionable, VerticalScroll):
         from pytrash import RecycleBin
 
         recycle_bin = RecycleBin()
-        bar = ProgressBarContainer(
+        bar = self.mount_bar(
+            "Getting files to trash...",
+            "trash",
             total=len(files) + 1,
-            label="Getting files to trash...",
-            classes="active",
             advance_interval=0.1,
         )
-        self.mount_bar(bar)
-        bar.set_icon(icons.get_icon("general", "trash")[0])
         failed: list[tuple[str, Exception]] = []
         action_on_file_in_use = "ask"
         for file in files:
@@ -645,18 +684,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                     failed.append((file, exc))
             except Exception as exc:
                 failed.append((file, exc))
-        if failed:
-            bar.panic(
-                notify={
-                    "message": f"Failed to trash {len(failed)} items.",
-                    "title": "Trash Error",
-                },
-                bar_text=f"Failed to trash {len(failed)} items",
-                exceptions=failed,
-                action="trash",
-            )
-        else:
-            bar.ok()
+        bar.complete("trash", failed)
 
         import gc
 
@@ -681,13 +709,7 @@ class ProcessContainer(Actionable, VerticalScroll):
         from multiarchive import Archive
 
         start = getcwd()
-        bar = ProgressBarContainer(
-            label="Getting files to archive...",
-            classes="active",
-            advance_interval=0.25,
-        )
-        self.mount_bar(bar)
-        bar.set_icon(icons.get_icon("general", "zip")[0])
+        bar = self.mount_bar("Getting files to archive...", "zip", advance_interval=0.25)
         files_to_archive: list[path_utils.FileObj] = []
         for file in files:
             objs = path_utils.get_recursive_files(file, True)
@@ -758,9 +780,7 @@ class ProcessContainer(Actionable, VerticalScroll):
         """
         from multiarchive._archive import Archive, BadArchiveError
 
-        bar = ProgressBarContainer(label="Preparing to extract...", classes="active")
-        self.mount_bar(bar)
-        bar.set_icon(icons.get_icon("general", "open")[0])
+        bar = self.mount_bar("Preparing to extract...", "open")
         destination_path = path.abspath(destination_path)
         try:
             os.makedirs(destination_path, exist_ok=True)
@@ -826,7 +846,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                     return
         del password
         unsaferes: bool | None = None
-        conflictres: screens.FileNameConflict.ReturnType | None = None
+        ask_conflict = self.get_conflict_resolver()
         permissionres: Literal["try_again", "cancel", "skip"] | None = None
         directory_targets: dict[str, str | None] = {}
 
@@ -850,26 +870,6 @@ class ProcessContainer(Actionable, VerticalScroll):
                 return None
             if res["toggle"]:
                 unsaferes = res["value"]
-            return res["value"]
-
-        def ask_conflict_resolve(
-            message: str, allow_overwrite: bool
-        ) -> Literal["overwrite", "rename", "skip", "cancel"]:
-            nonlocal conflictres
-            # earlier overwrite cannot be reused when overwrite is not allowed
-            if conflictres is not None and (
-                allow_overwrite or conflictres["value"] != "overwrite"
-            ):
-                return conflictres["value"]
-            res: screens.FileNameConflict.ReturnType = self.push_screen(
-                screens.FileNameConflict(
-                    message=message,
-                    border_subtitle=f"Extracting to {destination_path}",
-                    allow_overwrite=allow_overwrite,
-                ),
-            )
-            if res["same_for_next"]:
-                conflictres = res
             return res["value"]
 
         def run_with_permission_prompt(func: CallableNone, path_str: str) -> bool:
@@ -907,16 +907,13 @@ class ProcessContainer(Actionable, VerticalScroll):
         def resolve_conflict(target: str, is_dir: bool) -> str | None:
             if not path.lexists(target):
                 return target
-            existing_is_dir = (
-                path.isdir(target)
-                and not path.islink(target)
-                and not path.isjunction(target)
-            )
+            existing_is_dir = is_real_dir(target)
             if is_dir and existing_is_dir:
                 return target
-            action = ask_conflict_resolve(
+            action = ask_conflict(
                 f"{display_path(target, destination_path)} already exists in destination."
                 "\nWhat do you want to do?",
+                border_subtitle=f"Extracting to {destination_path}",
                 allow_overwrite=is_dir == existing_is_dir,
             )
             if action == "cancel":
@@ -1068,20 +1065,13 @@ class ProcessContainer(Actionable, VerticalScroll):
         self, type_of_selection: Literal["copy", "cut"], paths: list[str], dest: str = ""
     ) -> None | Literal[True]:
         dest = path.abspath(dest or getcwd())
-        bar = ProgressBarContainer(
-            label=f"Getting items to {'move' if type_of_selection == 'cut' else 'copy'}",
-            classes="active",
+        bar = self.mount_bar(
+            f"Getting items to {'move' if type_of_selection == 'cut' else 'copy'}",
+            type_of_selection,
         )
-        self.mount_bar(bar)
-        bar.set_icon(icons.get_icon("general", type_of_selection)[0])
         sources = list(
             {path.normcase(path.abspath(p)): path.normpath(p) for p in paths}.values()
         )
-
-        def is_real_dir(item: str) -> bool:
-            return (
-                path.isdir(item) and not path.islink(item) and not path.isjunction(item)
-            )
 
         # A selected directory already includes any selected descendants.
         # because of ipc allowing it to happen
@@ -1126,33 +1116,8 @@ class ProcessContainer(Actionable, VerticalScroll):
             )
             bar.panic(bar_text="Invalid paste destination")
             return
-        conflictres: screens.FileNameConflict.ReturnType | None = None
+        ask_conflict = self.get_conflict_resolver()
         action_on_file_in_use = "ask"
-
-        def conflict_resolve(
-            source: str, destination: str, allow_overwrite: bool
-        ) -> Literal["overwrite", "rename", "skip", "cancel"]:
-            nonlocal conflictres
-            # Reuse the user's choice unless a remembered overwrite is unsafe here.
-            if conflictres is not None and (
-                allow_overwrite or conflictres["value"] != "overwrite"
-            ):
-                return conflictres["value"]
-            response: screens.FileNameConflict.ReturnType = self.push_screen(
-                screens.FileNameConflict(
-                    "The destination already contains an item with this name.\n"
-                    "What do you want to do?",
-                    border_title=display_path(destination, dest),
-                    border_subtitle=(
-                        f"{'Moving' if type_of_selection == 'cut' else 'Copying'} "
-                        f"from {path.dirname(source)}"
-                    ),
-                    allow_overwrite=allow_overwrite,
-                )
-            )
-            if response["same_for_next"]:
-                conflictres = response
-            return response["value"]
 
         def transfer(source: str, destination: str) -> bool:
             if should_cancel():
@@ -1283,9 +1248,14 @@ class ProcessContainer(Actionable, VerticalScroll):
                 except OSError:
                     same_path = False
 
-                action = conflict_resolve(
-                    source,
-                    destination,
+                action = ask_conflict(
+                    "The destination already contains an item with this name.\n"
+                    "What do you want to do?",
+                    border_title=display_path(destination, dest),
+                    border_subtitle=(
+                        f"{'Moving' if type_of_selection == 'cut' else 'Copying'} "
+                        f"from {path.dirname(source)}"
+                    ),
                     allow_overwrite=(
                         type_of_selection == "copy"
                         and source_is_dir == destination_is_dir
@@ -1313,10 +1283,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                             os.replace(temp_link, destination)
                         bar.advance()
                         return True
-                    if path.isjunction(destination):
-                        os.rmdir(destination)
-                    else:
-                        os.unlink(destination)
+                    unlink(destination)
 
             if not path.lexists(destination):
                 # Avoid walking whole trees when no merge or nested conflict is needed.
@@ -1329,7 +1296,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                     os.mkdir(destination)
                     created_directory = True
                 else:
-                    if path.islink(source) or path.isjunction(source):
+                    if is_link(source):
                         copy_link(destination)
                     else:
                         copy_func(source, destination)
@@ -1352,8 +1319,7 @@ class ProcessContainer(Actionable, VerticalScroll):
             return complete
 
         for source in sources:
-            if should_cancel():
-                bar.panic(bar_text="Worker Cancelled.")
+            if panic_cancel(bar):
                 return
             if not path.lexists(source):
                 bar.advance(work_size(source))
@@ -1398,20 +1364,8 @@ class ProcessContainer(Actionable, VerticalScroll):
             except Exception as exc:
                 errors.append((source, exc))
 
-        if errors:
-            bar.panic(
-                notify={
-                    "message": f"Failed to paste {len(errors)} items.",
-                    "title": "Paste Error",
-                },
-                bar_text=f"Failed to paste {len(errors)} items",
-                exceptions=errors,
-                action="paste",
-            )
-            return
-
-        bar.ok()
-        return True
+        if bar.complete("paste", errors):
+            return True
 
     @work(thread=True)
     def remote_download(self, uris: list[str], paths: list[str]) -> None:
@@ -1429,11 +1383,7 @@ class ProcessContainer(Actionable, VerticalScroll):
         chunk_size = 1024 * 1024
 
         dest = getcwd()
-        bar = ProgressBarContainer(
-            total=len(uris) + 1, label="Downloading items...", classes="active"
-        )
-        self.mount_bar(bar)
-        bar.set_icon(icons.get_icon("general", "down")[0])
+        bar = self.mount_bar("Downloading items...", "down", total=len(uris) + 1)
 
         with ExitStack() as stack:
             reqs = (
@@ -1491,18 +1441,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                     failures.append((filename, e))
                     bar.set_text(f"Error reading/saving {path.basename(filename)}: {e}")
                     continue
-            if not failures:
-                bar.ok()
-            else:
-                bar.panic(
-                    notify={
-                        "message": f"Failed to download {len(failures)} items.",
-                        "title": "Download Error",
-                    },
-                    bar_text=f"Failed to download {len(failures)} items",
-                    exceptions=failures,
-                    action="download",
-                )
+            bar.complete("download", failures)
 
     def action_delete(self) -> None:
         self.remove_children(".done, .error")

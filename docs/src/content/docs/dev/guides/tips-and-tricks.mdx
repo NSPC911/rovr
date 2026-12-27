@@ -6,17 +6,17 @@ description: just some more tips and tricks
 some simple tips
 
 ## clipboard operations
-rovr provides an interesting clipboard management:
-- yanking/copying will push it to the clipboard, and select them for pasting
-- clipboard shows current selection and operations
-- access clipboard panel by focusing it with `c`
-- you can delete items, or unselect them from being pasted
+press `c` to view the [items in your clipboard](/rovr/guides/file-operations/#clipboard-actions). to copy a file's path instead, highlight it in the file list and press `Y` then `p`.
 
 ## navigation stuff
 
 ### path history navigation
-- <kbd>backspace</kbd> or <kbd>u</kbd>: go back to previous location
-- <kbd>space</kbd>: go forward in history (after going back)
+
+with the `base` preset:
+- <kbd>alt+left</kbd> or <kbd>u</kbd>: go back to previous location
+- <kbd>alt+right</kbd>: go forward in history (after going back)
+
+if you use the legacy bindings in `config.toml`, use `backspace` or `u` to go back and `space` to go forward.
 
 ### pinned folders
 pin frequently accessed directories for quick access:

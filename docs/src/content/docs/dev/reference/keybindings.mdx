@@ -186,9 +186,7 @@ search input.
 
 ### `clipboard`
 
-Uses all [`lists`](#`lists`) actions. It also supports `delete` to remove the highlighted
-clipboard entry, `toggle_all` to select or clear all entries, and the range-selection actions
-described below.
+Uses the `lists` actions. `select` makes the highlighted [clipboard entry](/rovr/dev/guides/file-operations/#clipboard-actions) active for pasting. `delete` removes the whole entry from the clipboard.
 
 ### `processes`
 
@@ -197,7 +195,8 @@ Uses all [`scroll`](#`scroll`) actions. `delete` clears completed and failed pro
 ### `preview` and `metadata`
 
 Both support the [`scroll`](#`scroll`) actions. `preview` additionally provides `up`, `down`,
-`page_up`, `page_down`, `home`, and `end` for navigating rendered content.
+`page_up`, `page_down`, `home`, and `end` for navigating rendered content. Use `left`, `right`,
+`page_left`, and `page_right` to [seek through a video](/rovr/dev/features/previewing-files/#videos-with-ffmpeg).
 
 ## Reusable widget contexts
 
@@ -215,7 +214,7 @@ search results, archive options, trash entries, and other selectable lists.
 | `select`                 | Activate or toggle the highlighted item.                                          | `"enter" = "select"`            |
 
 Selection-list contexts also provide `select_cursor(offset, bool)` and `select_cursor_page(pages)`
-for extending a selection. These include `file_list`, `clipboard`, `file_search_filters`,
+for extending a selection. These include `file_list`, `file_search_filters`,
 `content_search_filters`, `archive_types`, `archive_compression`, and `trash_list`.
 
 The following primary contexts inherit `lists`: `file_list`, `pinned_sidebar`, `clipboard`,
@@ -225,7 +224,7 @@ The following primary contexts inherit `lists`: `file_list`, `pinned_sidebar`, `
 
 ### `selectionlists`
 
-The fallback context for selection lists, including `file_list`, `clipboard`, `file_search_filters`. This context inherits all actions from `lists` and adds the following:
+The fallback context for selection lists, including `file_list` and `file_search_filters`. This context inherits all actions from `lists` and adds the following:
 
 | Action                          | Description                                                              | Example                                      |
 | ------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------- |

@@ -30,7 +30,7 @@ if you have [`bat`](/rovr/features/plugins#bat) installed and enabled in the `ro
 
 ### `image`s
 
-![pdf preview](/rovr/screenshots/preview-image.png)
+![image preview](/rovr/screenshots/preview-image.png)
 
 `rovr` can display images directly in the terminal. refer to the [image previews](/rovr/features/image-previews) guide for more details on terminal compatibility and configuration.
 
@@ -72,7 +72,17 @@ for font files (like `.ttf`, `.otf`), rovr will display a preview of the font. y
 
 ### `video`s with ffmpeg
 
-it will display the first frame of the video as an image, and you can use your keyboard to navigate through the video, 1 second (or 10 seconds) at a time
+install `ffmpeg` and `ffprobe`, then enable the [ffmpeg plugin](/rovr/dev/features/plugins/#ffmpeg).
+highlight a video to see its first frame. rovr shows one frame at a time rather than playing the video.
+
+press `i` to focus the preview, then use these keys to find a frame:
+
+| keys                       | default interval          | setting under `[plugins.ffmpeg]` |
+| -------------------------- | ------------------------- | -------------------------------- |
+| `left` / `right`           | 1 second back / forward   | `seek_seconds`                   |
+| `ctrl+left` / `ctrl+right` | 10 seconds back / forward | `page_seek_seconds`              |
+
+press `f11` to maximize or restore the preview. `esc` returns focus to the file list.
 
 ## Custom preview rules
 
@@ -83,6 +93,13 @@ If your mime type is accurate enough (like `image/png`), you can omit the check 
 ```toml
 [settings.preview_rules]
 "image/png" = "image"
+```
+
+by default, rovr tries Pillow first. if you prefer how [ImageMagick](/rovr/dev/features/plugins/#imagemagick) renders a particular format, enable the plugin and use `magick` to skip Pillow for that format:
+
+```toml
+[settings.preview_rules]
+"image/heic" = "magick"
 ```
 
 the value is any of the default previewers mentioned above in an inline codeblock. Only one is allowed per mime type, but you can add fallbacks with more wildcard mime types

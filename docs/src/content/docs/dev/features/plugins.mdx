@@ -167,7 +167,8 @@ executable = "magick"
 
 ### ffmpeg
 
-uses [`ffmpeg`](https://ffmpeg.org) to provide video preview support for unsupported video formats (like webm, mkv, etc.)
+uses [`ffmpeg`](https://ffmpeg.org) to [preview video frames](/rovr/dev/features/previewing-files/#videos-with-ffmpeg). if `ffmpeg` and `ffprobe` aren't on your `PATH`, set their full paths below.
+
 ```toml title="config.toml"
 [plugins.ffmpeg]
 enabled = true
@@ -175,8 +176,10 @@ ffmpeg_path = "ffmpeg"
 ffprobe_path = "ffprobe"
 # thumbnailed, so max of one side is 500, the other side is scaled accordingly
 size = [500, 500]
-# seeking is done with scroll left and right
-seek_seconds = 10
-# page seeking is done with page scroll left and right
-page_seek_seconds = 60
+# left / right
+# (keybind for remapping is `scroll_left` / `scroll_right`)
+seek_seconds = 1
+# ctrl+left / ctrl+right
+# (keybind for remapping is `scroll_page_left` / `scroll_page_right`)
+page_seek_seconds = 10
 ```

@@ -7,7 +7,7 @@ import InlineSVG from "@/components/InlineSVG.astro";
 
 <InlineSVG src="/rovr/screenshots/main.svg" alt="main page" />
 
-this tutorial covers the complete usage of rovr, from basic navigation to advanced file operations.
+this tutorial uses the `base` keybindings. press `?` to see the shortcuts for your setup.
 
 ## getting started
 
@@ -21,8 +21,9 @@ when you first launch rovr, you'll see the main interface with three panels:
 
 1. use the arrow keys or vim-style keys (`hjkl`) to navigate
 2. press `enter` or `l` to enter a folder
-3. press `h` or `backspace` to go back up
+3. press `h` or `left` to go to the parent folder
 4. press `?` to see the help screen with all keybindings
+5. press `q` to quit rovr
 
 ## panel traversal
 
@@ -41,11 +42,11 @@ rovr uses a background-highlighted option to show your currently selected item, 
 
 - go up the file tree: `h` or `left` arrow key
 - go down the file tree: `l`, `right` arrow key, or `enter`
-- go back in history: `backspace` or `u`
-- go forwards in history: `space`
+- go back in history: `alt+left` or `u` (`backspace` also goes back, but goes up to the parent folder if there's no history)
+- go forwards in history: `alt+right` (`space` with the legacy `config.toml` bindings)
 - pin the currently focused folder: `shift+p`
 - toggle hidden files visibility: `.` (period key)
-- reload file list: `ctrl+r`
+- jump to a path: `ctrl+l`
 
 ## file selection and operations
 
@@ -56,7 +57,9 @@ rovr supports multiple selection modes for efficient file operations:
 <InlineSVG src="/rovr/screenshots/select-mode.svg" alt="select mode" />
 
 - **select range**: use `shift` with arrow keys (only in visual mode)
-- **select all**: `%` or `ctrl+a`
+- **toggle one item**: `insert`
+- **invert selection**: `ctrl+r`
+- **toggle all**: `%` or `ctrl+a`
 - **visual mode**: `v` for extended selection
 
 ### basic file operations
@@ -73,8 +76,11 @@ once you have files selected, you may choose to use these operations or use the 
   <InlineSVG src="/rovr/screenshots/delete-button.svg" alt="delete button" />
 - **rename**: `r` or `f2`
   <InlineSVG src="/rovr/screenshots/rename-button.svg" alt="rename button" />
-- **create new entries**: `ctrl+n` or `o`
+- **open selected files**: `o`
+- **open in editor**: `e`
+- **create a file or folder**: `a` or `ctrl+n`
   <InlineSVG src="/rovr/screenshots/new-entry-button.svg" alt="new entry button" />
+- **[create multiple files or folders](/rovr/guides/file-operations/#bulk-create)**: `A` or `N`
 - **compress to archive**: `E` (uppercase E)
   <InlineSVG src="/rovr/screenshots/compress-button.svg" alt="compress button" />
 - **extract archive**: `ctrl+e`
@@ -84,7 +90,7 @@ once you have files selected, you may choose to use these operations or use the 
 
 ### quick navigation
 
-- **search in current folder**: `ctrl+f` or `/`
+- **search in current folder**: `/`
   <InlineSVG src="/rovr/screenshots/search-files.svg" alt="search bar" />
 - **pin current folder**: `P` (uppercase P)
   <br />
@@ -167,7 +173,7 @@ now that you know the basics, explore these other topics:
 - [user interface guide](/rovr/guides/user-interface) - detailed interface explanation
 - [file operations guide](/rovr/guides/file-operations) - comprehensive operations reference
 - [keybindings reference](/rovr/reference/keybindings) - complete keyboard shortcuts
-- [configuration guide](/rovr/guides/configuration) - customize rovr to your needs
+- [configuration guide](/rovr/configuration/configuration) - customize rovr to your needs
 - [tips and tricks](/rovr/guides/tips-and-tricks) - efficiency tips and power user features
 
 for more help, press `?` in rovr to see all available keyboard shortcuts or visit the [documentation](/rovr/).

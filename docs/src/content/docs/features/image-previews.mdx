@@ -61,14 +61,18 @@ font_size = 50
 
 ### image resampling
 
-when resampling, sometimes the image can appear pixelated. to solve this, you can set the image resampling to a higher type
+if images look pixelated, try `bilinear` first. for sharper images, try `lanczos`, which takes longer to render.
 
 ```toml title="config.toml"
 [interface.image_viewer]
-resampling = "nearest"  # lowest quality, you see pixels
-resampling = "box"      # similar to nearest
-resampling = "bilinear" # recommended usually
-resampling = "hamming"
-resampling = "bicubic"
-resampling = "lanczos" # best quality, but most time
+resampling = "nearest"
 ```
+
+| resampling method | description                                         |
+| ----------------- | --------------------------------------------------- |
+| nearest           | lowest quality, you see pixels                      |
+| box               | similar to nearest                                  |
+| bilinear          | recommended usually                                 |
+| hamming           | sharper than bilinear without pixel dislocations    |
+| bicubic           | smoother with cubic spline interpolation but slower |
+| lanczos           | best quality, but slowest                           |

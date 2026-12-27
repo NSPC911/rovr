@@ -15,7 +15,21 @@ import InlineSVG from "@/components/InlineSVG.astro";
 
 - rename item: `r` or `f2`
 - delete item: `d` or `delete`
-- create new item (file or folder): `o` or `ctrl+n`
+- create new item (file or folder): `a` or `ctrl+n`
+- open selected files: `o`
+- open the highlighted file in your editor: `e`
+
+#### bulk create
+
+press `A` or `N` to open your bulk editor. enter one path per line, ending folder names with `/`:
+
+```text
+notes/
+notes/ideas.md
+README.md
+```
+
+save and close the editor. rovr creates the entries in the current folder, skipping blank lines and existing files.
 
 ### archiving
 

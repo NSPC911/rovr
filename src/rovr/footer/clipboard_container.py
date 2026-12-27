@@ -24,7 +24,7 @@ def _clipboard_icon(icon: str) -> str:
 
 
 def _clipboard_path(prefix: str, item: str) -> MiddleLabel:
-    return MiddleLabel(Content(f"{prefix} {item}"), prefix=len(prefix) + 1, filename=True)
+    return MiddleLabel(Content(f"{prefix} {item} "), prefix=len(prefix) + 1, filename=True)
 
 
 class ClipboardSelectionMark(Static):
@@ -47,6 +47,7 @@ class ClipboardSelectionMark(Static):
 
 class ClipboardBlock(ListItem):
     active: reactive[bool] = reactive(False)
+    ALLOW_SELECT = False
 
     def __init__(
         self, paths: tuple[str, ...], type_of_selection: Literal["copy", "cut"]
@@ -88,6 +89,7 @@ class Clipboard(ListView, inherit_bindings=False):
     key_contexts = ("clipboard", "lists")
 
     BINDINGS: ClassVar[list[BindingType]] = list(bindings)
+    ALLOW_SELECT = False
 
     def __init__(self) -> None:
         super().__init__(initial_index=None, id="clipboard")

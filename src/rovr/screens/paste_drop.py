@@ -29,11 +29,15 @@ class PasteDropScreen(Actionable, ModalScreen["PasteDropScreen.ReturnType | None
 
     def __init__(
         self,
-        initial_paste_event: events.Paste,
+        source: events.Paste | list[str],
     ) -> None:
         super().__init__()
         self.file_paths: set[str] = set()
-        self.call_after_refresh(self.post_message, initial_paste_event)
+        if isinstance(source, events.Paste):
+            self.call_after_refresh(self.post_message, source)
+        else:
+            self.file_paths.update(filter(path.lexists, source))
+            self.call_after_refresh(self._update_options)
 
     def compose(self) -> ComposeResult:
         copy_bind = get_shortcut("paste_drop", "copy", "drag_and_drop")
@@ -99,6 +103,9 @@ class PasteDropScreen(Actionable, ModalScreen["PasteDropScreen.ReturnType | None
                 if path.lexists(file_path):
                     self.file_paths.add(file_path)
 
+        self._update_options(event)
+
+    def _update_options(self, event: events.Paste | None = None) -> None:
         options: list[OptionWithValue] = []
         for file_path in sorted(list(self.file_paths)):
             options.append(

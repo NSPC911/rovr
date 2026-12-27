@@ -22,16 +22,7 @@ from textual.css.stylesheet import StylesheetParseError
 from textual.dom import DOMNode
 from textual.geometry import Offset
 from textual.widgets import Button, Static
-from textual_drivers.dnd import (
-    DNDDragIn,
-    DNDDragInOperation,
-    DNDDragOutOperation,
-    DragOutFinished,
-    Drop,
-    DropData,
-    ImageLabel,
-    TextLabel,
-)
+from textual_drivers import dnd
 
 import rovr.screens as screens
 from rovr import RESOURCE_PACKAGE, get_console
@@ -57,8 +48,9 @@ from rovr.functions.themes import (
     theme_file_mtimes,
 )
 from rovr.functions.utils import s
-from rovr.header.tabs import TablineTab
+from rovr.header.tabs import Tabline, TablineTab
 from rovr.navigation_widgets import UpButton
+from rovr.navigation_widgets.buttons import BackButton, ForwardButton
 from rovr.variables.constants import config
 from rovr.variables.maps import RovrVars
 
@@ -356,7 +348,7 @@ class DragAndDrop:
 
     async def dnd_drag_out_operation(
         self: App, pos: Offset
-    ) -> DNDDragOutOperation | None:
+    ) -> dnd.DNDDragOutOperation | None:
         if (pos not in self.file_list.content_region) or (len(self.screen_stack) != 1):
             return
 
@@ -411,14 +403,14 @@ class DragAndDrop:
                 kind = "file" if all(path.isfile(p) for p in selected) else "item"
                 label_text = f"{len(selected)} {kind}{s(selected)}"
 
-            label: ImageLabel | TextLabel = await asyncio.to_thread(
+            label: dnd.ImageLabel | dnd.TextLabel = await asyncio.to_thread(
                 render_drag_image,
                 icon,
                 label_text,
                 icon_color,
                 self.theme_variables,
                 selected[0] if len(selected) == 1 else None,
-            ) or TextLabel(
+            ) or dnd.TextLabel(
                 f" {icon}  {label_text}",
                 size=2,
             )
@@ -439,7 +431,7 @@ class DragAndDrop:
                 except Exception as error:
                     self.log.debug(f"File transfer portal unavailable: {error}")
 
-            return DNDDragOutOperation(
+            return dnd.DNDDragOutOperation(
                 [Path(p).as_uri() for p in selected],
                 "either",
                 label=label,
@@ -512,7 +504,7 @@ class DragAndDrop:
             )
         return self._dnd_conflict_cache[key]
 
-    def on_drag_out_finished(self: App, event: DragOutFinished) -> None:
+    def on_drag_out_finished(self: App) -> None:
         self._close_portal_transfer()
         self._dnd_dragged_paths = []
         self._dnd_resolved_sources = []
@@ -527,33 +519,39 @@ class DragAndDrop:
             self._dnd_timer[0].stop()
             self._dnd_timer = None
 
-    async def dnd_drag_in_operation(self: App, event: DNDDragIn) -> DNDDragInOperation:
-        hover_target: TablineTab | UpButton | str | None = None
+    async def dnd_drag_in_operation(
+        self: App, event: dnd.DNDDragIn
+    ) -> dnd.DNDDragInOperation:
+        hover_target: TablineTab | Button | str | None = None
         pinned_sidebar = self.query_one(PinnedSidebar)
         self._file_list_container.set_class(
             event.pos in self.file_list.content_region, "dnd-hover"
         )
+        has_point = lambda widget, event: widget.region.contains_point(event.pos)
+        tabWidget: Tabline = self.tabWidget
         self.query_one(PinnedSidebarContainer).set_class(
             event.pos in pinned_sidebar.region, "dnd-hover"
         )
-        if event.pos in self.tabWidget.region:
-            for tab in self.tabWidget.query(TablineTab):
-                if event.pos in tab.region:
-                    if tab.id != self.tabWidget.active:
+        if has_point(tabWidget, event):
+            for tab in tabWidget.query(TablineTab):
+                if has_point(tab, event):
+                    if tab.id != tabWidget.active:
                         hover_target = tab
                     break
-        elif event.pos in self.file_list.content_region:
+        elif has_point(self.file_list, event):
             directory = self._directory_under_pos(event.pos)
             if directory != normalise(getcwd()):
                 hover_target = directory
-        elif event.pos in pinned_sidebar.content_region:
+        elif has_point(pinned_sidebar, event):
             directory = self._pinned_directory_under_pos(event.pos)
             if directory != normalise(getcwd()):
                 hover_target = directory
         else:
-            up_button = self.query_one(UpButton)
-            if event.pos in up_button.region and not up_button.disabled:
-                hover_target = up_button
+            for bc in (UpButton, BackButton, ForwardButton):
+                button = self.query_one(bc)
+                if has_point(button, event) and not button.disabled:
+                    hover_target = button
+                    break
 
         if self._dnd_timer and (
             self._dnd_timer[1] != hover_target
@@ -568,14 +566,14 @@ class DragAndDrop:
         if hover_target is not None and self._dnd_timer is None:
 
             def open_hover_target(
-                target: TablineTab | UpButton | str = hover_target,
+                target: TablineTab | Button | str = hover_target,
             ) -> None:
                 if self.state == "idle":
                     self._dnd_timer.cancel()
                     self._dnd_timer = None
                 if isinstance(target, TablineTab):
                     self.tabWidget.active = target.id
-                elif isinstance(target, UpButton):
+                elif isinstance(target, Button):
                     target.press()
                     self._dnd_timer = (
                         self.set_timer(0.7, open_hover_target),
@@ -618,13 +616,13 @@ class DragAndDrop:
             if samefile(cwd, getcwd()) and self._directory_under_pos(event.pos) is None:
                 accepted = False
 
-        return DNDDragInOperation(
+        return dnd.DNDDragInOperation(
             accepted,
             "either",
             ["text/uri-list", "text/plain"],
         )
 
-    async def on_drop(self: App, event: Drop) -> None:
+    async def on_drop(self: App, event: dnd.Drop) -> None:
         if self._dnd_timer:
             self._dnd_timer[0].stop()
             self._dnd_timer = None
@@ -651,7 +649,7 @@ class DragAndDrop:
         self.request_data(event, idx, close=True)
 
     @work
-    async def on_drop_data(self: App, event: DropData) -> None:
+    async def on_drop_data(self: App, event: dnd.DropData) -> None:
         from pathlib import Path
         from urllib.parse import urlparse
 
@@ -677,10 +675,13 @@ class DragAndDrop:
             )
             etc = sdata - (files | online)
             etc_schemes = set(urlparse(uri).scheme for uri in etc)
+
             if files:
                 dropped_paths = sorted(str(Path.from_uri(uri)) for uri in files)
+
                 if drop_to_pins:
-                    available_pins = pins.pins or pins.load_pins()
+                    # add folders to sidebar
+                    available_pins = cast(pins.PinsDict, pins.pins or pins.load_pins())
                     existing_pins = {
                         normalise(pin["path"])
                         for pin in available_pins.get("pins", [])
@@ -701,6 +702,7 @@ class DragAndDrop:
                             self._pins_mtime = path.getmtime(pins.PIN_PATH)
                         self.query_one(PinnedSidebar).reload_pins()
                     return
+
                 if self._drop_conflicts(dropped_paths, destination):
                     self.notify(
                         "One or more items conflict with the drop destination.",
@@ -708,10 +710,8 @@ class DragAndDrop:
                         severity="warning",
                     )
                     return
-                await self._show_paste_drop(
-                    events.Paste("\n".join(dropped_paths)),
-                    destination,
-                )
+                # normal
+                await self._show_paste_drop(dropped_paths, destination)
             if etc:
                 self.notify(
                     f"Received {len(etc)} URI(s) which aren't supported\n{etc_schemes}",
@@ -719,8 +719,7 @@ class DragAndDrop:
                     severity="warning",
                     markup=False,
                 )
-            if online:  # noqa: SIM102
-                online = sorted(online)
+            if (online := sorted(online)):
                 # check if it is a PasteDropScreen, if so, reject
                 if isinstance(self.screen, screens.PasteDropScreen):
                     self.notify(
@@ -732,7 +731,10 @@ class DragAndDrop:
                 else:
                     # this is under heavy assumption that you cannot drag multiple http
                     # links, please prove me wrong and open a bug report
-                    assert len(online) == 1
+                    if len(online) != 1:
+                        raise RuntimeError(
+                            "Multiple http(s) links are not supported, please report this as a bug if you can reproduce it."
+                        )
                     resp: str | None = await self.push_screen_wait(
                         screens.ModalInput(
                             "Save file as",
@@ -789,8 +791,10 @@ class DragAndDrop:
 
         await self._show_paste_drop(event, normalise(getcwd()))
 
-    async def _show_paste_drop(self: App, event: events.Paste, destination: str) -> None:
-        response = await self.push_screen_wait(screens.PasteDropScreen(event))
+    async def _show_paste_drop(
+        self: App, source: events.Paste | list[str], destination: str
+    ) -> None:
+        response = await self.push_screen_wait(screens.PasteDropScreen(source))
         if response is not None and response.paths:
             self.query_one(ProcessContainer).paste_items(
                 "cut" if response.action == "move" else "copy",
@@ -909,9 +913,9 @@ class KeyHandler:
             binding = self._key_chord.get(key)
             if isinstance(binding, dict):
                 if "action" not in binding:
-                    self._key_chord = cast(KeyMap, binding)
+                    self._key_chord: KeyMap = binding
                     self._key_chord_popup.show_chord(
-                        self._key_chord, self._key_chord_namespace, namespaces
+                        self._key_chord, self._key_chord_namespace or self, namespaces
                     )
                     return True
                 namespace = self._key_chord_namespace
@@ -941,7 +945,7 @@ class KeyHandler:
             if not isinstance(binding, dict):
                 continue
             if "action" not in binding:
-                self._key_chord = cast(KeyMap, binding)
+                self._key_chord: KeyMap = binding
                 self._key_chord_namespace = namespace
                 self._key_chord_popup = KeyChordPopup()
                 await self.screen.mount(self._key_chord_popup)

@@ -24,7 +24,9 @@ def _clipboard_icon(icon: str) -> str:
 
 
 def _clipboard_path(prefix: str, item: str) -> MiddleLabel:
-    return MiddleLabel(Content(f"{prefix} {item} "), prefix=len(prefix) + 1, filename=True)
+    return MiddleLabel(
+        Content(f"{prefix} {item} "), prefix=len(prefix) + 1, filename=True
+    )
 
 
 class ClipboardSelectionMark(Static):

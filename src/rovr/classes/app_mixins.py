@@ -719,7 +719,7 @@ class DragAndDrop:
                     severity="warning",
                     markup=False,
                 )
-            if (online := sorted(online)):
+            if online := sorted(online):
                 # check if it is a PasteDropScreen, if so, reject
                 if isinstance(self.screen, screens.PasteDropScreen):
                     self.notify(

@@ -39,7 +39,7 @@ const withBase = (path: string): string =>
                 <u>{feature.title}</u>
                 <p>{feature.description}</p>
               </div>
-              <a href={withBase(feature.href)} tabindex={index === 0 ? undefined : -1}>learn more <span aria-hidden="true">→</span></a>
+              <a href={feature.href} tabindex={index === 0 ? undefined : -1}>learn more <span aria-hidden="true">→</span></a>
             </div>
           </article>
         ))

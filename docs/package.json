@@ -16,6 +16,8 @@
     "sharp": "^0.34.5"
   },
   "devDependencies": {
-    "svgo": "^4.0.2"
+    "@astrojs/markdown-remark": "7.2.1",
+    "svgo": "^4.0.2",
+    "unist-util-visit": "5.1.0"
   }
 }

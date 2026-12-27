@@ -2,15 +2,46 @@
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import sitemap from "@astrojs/sitemap";
+import { unified } from "@astrojs/markdown-remark";
+import { visit } from "unist-util-visit";
+
+// Keep links identical when promoting dev pages to stable.
+/** @param {string} url */
+function devLink(url) {
+  return url.replace(
+    /^\/rovr\/(?=$|[?#]|(?:overview|get-started|guides|configuration|features|contributing|reference)(?:[/?#]|$))/,
+    "/rovr/dev/",
+  );
+}
+
+/** @type {import("@astrojs/markdown-remark").RemarkPlugin} */
+function versionLinks() {
+  return (tree, file) => {
+    if (!file.path?.replaceAll("\\", "/").includes("/content/docs/dev/"))
+      return;
+    visit(tree, (node) => {
+      if (node.type === "link" || node.type === "definition") {
+        node.url = devLink(node.url);
+      } else if ("attributes" in node && Array.isArray(node.attributes)) {
+        for (const attr of node.attributes) {
+          if (attr.name === "href" && typeof attr.value === "string") {
+            attr.value = devLink(attr.value);
+          }
+        }
+      }
+    });
+  };
+}
 
 export default defineConfig({
   site: "https://nspc911.github.io",
   base: "/rovr",
+  markdown: { processor: unified({ remarkPlugins: [versionLinks] }) },
   integrations: [
     starlight({
       title: "rovr",
       logo: {
-        src: "./src/assets/rovr-icon.svg"
+        src: "./src/assets/rovr-icon.svg",
       },
       components: {
         SocialIcons: "./src/components/GithubStats.astro",
@@ -121,7 +152,7 @@ export default defineConfig({
             {
               label: "ipc",
               slug: "features/ipc",
-              badge: { text: "new", variant: "tip" }
+              badge: { text: "new", variant: "tip" },
             },
           ],
         },

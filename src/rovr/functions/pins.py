@@ -183,7 +183,7 @@ def add_pin(pin_name: str, pin_path: str | bytes) -> None:
 
     if path.isfile(pin_path):
         raise ValueError(f"Expected a folder but got a file: {pin_path}")
-    elif not path.exists(pin_path):
+    if not path.exists(pin_path):
         raise FileNotFoundError(f"Path does not exist: {pin_path}")
 
     global raw_pins

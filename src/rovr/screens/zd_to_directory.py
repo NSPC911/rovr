@@ -53,17 +53,16 @@ class ZDToDirectory(ModalSearchScreen):
         if len(parts) == 2:
             score_str, path = parts
             return path, score_str
-        else:
-            # This should ideally never happen
-            self.notify(
-                # Not printing the entire line as that could be too big for UI
-                # message. We anyway have the lines in logs
-                "Unexpected tokens count while parsing zoxide lines",
-                title="Zoxide Plugin",
-                severity="error",
-            )
-            self.log(f"Problems while parsing zoxide line - '{line}'")
-            return line, None
+        # This should ideally never happen
+        self.notify(
+            # Not printing the entire line as that could be too big for UI
+            # message. We anyway have the lines in logs
+            "Unexpected tokens count while parsing zoxide lines",
+            title="Zoxide Plugin",
+            severity="error",
+        )
+        self.log(f"Problems while parsing zoxide line - '{line}'")
+        return line, None
 
     async def _run_subprocess(
         self, command: list[str], timeout: float
@@ -162,7 +161,7 @@ class ZDToDirectory(ModalSearchScreen):
         selected_value = event.option.value
         if selected_value is None:
             dismiss(self, None)
-            return None
+            return
         # ignore if zoxide got uninstalled, why are you doing this
         with contextlib.suppress(subprocess.TimeoutExpired, OSError):
             await self._run_subprocess(["zoxide", "add", selected_value], 3)

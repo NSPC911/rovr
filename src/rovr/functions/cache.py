@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import pathlib
 import pickle
 from io import BytesIO
 from typing import Any
@@ -61,13 +62,12 @@ def load(
 
     cache_path = _cache_path(realpath, preview_type, stat_res, sig, extra)
     try:
-        with open(cache_path, "rb") as f:
-            content = f.read()
+        content = pathlib.Path(cache_path).read_bytes()
         if pass_as is list or pass_as is dict:
             import json
 
             return json.loads(content.decode())
-        elif pass_as is str:
+        if pass_as is str:
             return content.decode()
         return content
     except Exception:
@@ -97,8 +97,9 @@ def save(
             data = data.encode()
         elif not isinstance(data, bytes):
             data = str(data).encode()
-        with open(_cache_path(realpath, preview_type, stat_res, sig, extra), "wb") as f:
-            f.write(data)
+        pathlib.Path(
+            _cache_path(realpath, preview_type, stat_res, sig, extra)
+        ).write_bytes(data)
     except OSError:
         pass
 

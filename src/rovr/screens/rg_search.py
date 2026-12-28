@@ -110,8 +110,7 @@ class ContentSearch(ModalSearchScreen):
         if config["plugins"]["rg"]["threads"]:
             rg_cmd.extend(("--threads", str(config["plugins"]["rg"]["threads"])))
         if search_term:
-            rg_cmd.append("--")
-            rg_cmd.append(search_term)
+            rg_cmd.extend(("--", search_term))
         else:
             self.search_options.add_class("empty")
             self.search_options.clear_options()

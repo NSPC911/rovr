@@ -1,5 +1,6 @@
 import asyncio
 import os
+import string
 import sys
 from os import path
 from pathlib import Path
@@ -136,7 +137,7 @@ def _win_get_candidates(path_str: str) -> list[DropdownItem]:
     # Case 1: Empty string - return available drives
     if not path_str:
         drives = []
-        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        for letter in string.ascii_uppercase:
             drive = f"{letter}:{path.sep}"
             if path.exists(drive):
                 drives.append(PathDropdownItem(drive, drive))
@@ -230,8 +231,7 @@ class PathAutoCompleteInput(PathAutoComplete):
         candidates = self.get_candidates(target_state)
         if not candidates:
             return []
-        matches = self.get_matches(target_state, candidates, search_string)
-        return matches
+        return self.get_matches(target_state, candidates, search_string)
 
     def _rebuild_options(self, target_state: TargetState, search_string: str) -> None:
         """Rebuild the options in the dropdown.
@@ -294,7 +294,7 @@ class PathAutoCompleteInput(PathAutoComplete):
                         option_list.highlighted = 0
                         event.prevent_default()
                         return
-                    elif option_list.highlighted == option_list.option_count - 1:
+                    if option_list.highlighted == option_list.option_count - 1:
                         option_list.set_reactive(type(option_list).highlighted, 0)
                         option_list.scroll_to_highlight()
                         option_list.set_reactive(type(option_list).highlighted, None)

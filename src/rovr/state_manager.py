@@ -1,3 +1,4 @@
+import pathlib
 from contextlib import suppress
 from os import path
 from typing import Literal, TypedDict, cast
@@ -145,19 +146,17 @@ class StateManager(Widget):
         if self._skip_save and not force:
             return
         try:
-            with open(self.state_file, "w", encoding="utf-8") as f:
-                # peak hardcoding
-                # i refuse to add tomli-w just for this, and
-                # tomllib is still read only, so writing manually
-                # is the best option for now (source: trust me bro)
-                f.write(f"""current_version = "{self.current_version}"
+            pathlib.Path(self.state_file).write_text(
+                f"""current_version = "{self.current_version}"
 pinned_sidebar_visible = {str(self.pinned_sidebar_visible).lower()}
 preview_sidebar_visible = {str(self.preview_sidebar_visible).lower()}
 footer_visible = {str(self.footer_visible).lower()}
 menu_wrapper_visible = {str(self.menu_wrapper_visible).lower()}
 sort_by = "{self.sort_by}"
 sort_descending = {str(self.sort_descending).lower()}
-""")
+""",
+                encoding="utf-8",
+            )
         except (OSError, PermissionError) as exc:
             self.notify(
                 f"Attempted to write state file, but {type(exc).__name__} occurred\n{exc}",
@@ -366,9 +365,8 @@ sort_descending = {str(self.sort_descending).lower()}
         if folder_pref:
             # Return folder-specific preferences
             return folder_pref["sort_by"], folder_pref["sort_descending"]
-        else:
-            # Return global preferences
-            return self.sort_by, self.sort_descending
+        # Return global preferences
+        return self.sort_by, self.sort_descending
 
     def set_sort_preference(
         self, sort_by: SortByOptions | None = None, sort_descending: bool | None = None

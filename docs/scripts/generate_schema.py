@@ -1,4 +1,5 @@
 import json
+import pathlib
 import re
 from shutil import which
 from subprocess import CalledProcessError, run
@@ -35,24 +36,21 @@ try:
     config.show_toc = False
     config.expand_buttons = True
     # do some temporary fixes to the schema
-    with open("src/rovr/assets/schema.json", "r", encoding="utf-8") as f:
-        schema_content = f.read()
-    with open("src/rovr/assets/schema.json", "w", encoding="utf-8") as f:
-        f.write(
-            schema_content
-            .replace("|", "&#124;")
-            .replace(">", "&gt;")
-            .replace("<", "&lt;")
-        )
+    schema_content = pathlib.Path("src/rovr/assets/schema.json").read_text(
+        encoding="utf-8"
+    )
+    pathlib.Path("src/rovr/assets/schema.json").write_text(
+        schema_content.replace("|", "&#124;").replace(">", "&gt;").replace("<", "&lt;"),
+        encoding="utf-8",
+    )
     generate_from_filename(
         "src/rovr/assets/schema.json",
         "docs/src/content/docs/dev/reference/schema.mdx",
         config=config,
     )
-    with open(
-        "docs/src/content/docs/dev/reference/schema.mdx", "r", encoding="utf-8"
-    ) as schema_file:
-        content = schema_file.read()
+    content = pathlib.Path("docs/src/content/docs/dev/reference/schema.mdx").read_text(
+        encoding="utf-8"
+    )
     previewer_pattern = next(
         iter(
             json.loads(schema_content)["properties"]["settings"]["properties"][
@@ -72,13 +70,11 @@ try:
         "[previewer name](#settings_previewers_pattern1)",
         content,
     )
-    with open(
-        "docs/src/content/docs/dev/reference/schema.mdx", "w", encoding="utf-8"
-    ) as schema_file:
-        schema_file.write(
-            """---\ntitle: schema for humans\ndescription: config schema humanified\n---"""
-            + content[13:].replace("| - ", "|   ").replace("| + ", "|   ")
-        )
+    pathlib.Path("docs/src/content/docs/dev/reference/schema.mdx").write_text(
+        """---\ntitle: schema for humans\ndescription: config schema humanified\n---"""
+        + content[13:].replace("| - ", "|   ").replace("| + ", "|   "),
+        encoding="utf-8",
+    )
     invoker = []
     executor = ""
     if executor := which("prettier"):
@@ -118,5 +114,6 @@ except Exception:
 finally:
     # rewrite schema file
     if schema_content is not None:
-        with open("src/rovr/assets/schema.json", "w", encoding="utf-8") as f:
-            f.write(schema_content)
+        pathlib.Path("src/rovr/assets/schema.json").write_text(
+            schema_content, encoding="utf-8"
+        )

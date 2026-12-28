@@ -23,8 +23,7 @@ IconFactory: TypeAlias = Callable[[], tuple[str, str]]
 def _get_cached_icon(icon: tuple[str, str]) -> Content:
     if icon[1]:
         return Content.from_markup(f" [{icon[1]}]{icon[0]}[/{icon[1]}] ")
-    else:
-        return Content(f" {icon[0]} ")
+    return Content(f" {icon[0]} ")
 
 
 def _file_label(icon: tuple[str, str], label: str, filename: bool) -> Content:

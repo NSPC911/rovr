@@ -89,15 +89,15 @@ class DetailColumnRenderingMixin:
         details_width = 1  # is 1 and not 0 because minor right padding
         for column, cell in zip(columns[:fitted], cells(columns[:fitted])):
             details_width += column.width + 2
-            detail_segments.append(Segment("  ", style))
-            detail_segments.append(
+            detail_segments.extend((
+                Segment("  ", style),
                 Segment(
                     cell,
                     self._detail_rich_style(
                         f"{self.DETAIL_COMPONENT_PREFIX}{column.type}", style
                     ),
-                )
-            )
+                ),
+            ))
         detail_segments.append(Segment(" ", style))
         return Strip([
             *line.adjust_cell_length(width - details_width, style),

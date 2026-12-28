@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import os
 from os import path
+from pathlib import Path
 from shutil import move
 from tempfile import NamedTemporaryFile, mkdtemp
 
@@ -117,7 +118,7 @@ class RenameItemButton(Button):
                 severity="warning",
             )
             return
-        elif len(selected_files) == 1:
+        if len(selected_files) == 1:
             selected_file = selected_files[0]
             type_of_file = "Folder" if path.isdir(selected_file) else "File"
             response = await self.app.push_screen(
@@ -149,7 +150,7 @@ class RenameItemButton(Button):
                     markup=False,
                 )
                 return
-            elif old_name == new_name:
+            if old_name == new_name:
                 return
             try:
                 move(old_name, new_name)
@@ -220,8 +221,7 @@ class RenameItemButton(Button):
                     return
 
                 # read edited contents
-                with open(temp_path, encoding="utf-8") as f:
-                    lines = f.read().strip().splitlines()
+                lines = Path(temp_path).read_text(encoding="utf-8").strip().splitlines()
 
                 # check line number
                 if len(lines) != len(selected_files):

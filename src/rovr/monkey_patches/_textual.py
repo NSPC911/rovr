@@ -277,7 +277,7 @@ def _parse_extended_key(self: XTermParser, sequence: str) -> list[events.Key] | 
 
     for text in self._parse_colon_codepoints(text_str):
         if not (key := FUNCTIONAL_KEYS.get(f"{codepoint}{end}", "")):
-            key = _character_to_key(text if text else chr(codepoint))
+            key = _character_to_key(text or chr(codepoint))
 
         key_tokens: list[str] = []
         # The modifier is redundant on a modifier key
@@ -360,7 +360,7 @@ def _parse_mouse_code_extra_buttons(self: XTermParser, code: str) -> Message | N
             else:
                 event_class = events.MouseDown if state == "M" else events.MouseUp
 
-        event = event_class(
+        return event_class(
             None,
             x,
             y,
@@ -373,7 +373,6 @@ def _parse_mouse_code_extra_buttons(self: XTermParser, code: str) -> Message | N
             screen_x=x,
             screen_y=y,
         )
-        return event
     return None
 
 

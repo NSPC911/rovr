@@ -60,8 +60,7 @@ def get_icon_for_file(location: str, is_symlink: bool | None = None) -> tuple[st
         # 0.1. Check if symlink target exists
         if path.exists(location):
             return ICONS["general"]["symlink"]
-        else:
-            return ICONS["general"]["broken_symlink"]
+        return ICONS["general"]["broken_symlink"]
 
     return _icon_for_file_name(path.basename(location).lower())
 
@@ -107,8 +106,7 @@ def get_icon_for_folder(location: str, is_symlink: bool | None = None) -> tuple[
         # 0.1. Check if junction/symlink target exists
         if path.exists(location):
             return ICONS["general"]["symlink"]
-        else:
-            return ICONS["general"]["broken_symlink"]
+        return ICONS["general"]["broken_symlink"]
 
     return _icon_for_folder_name(path.basename(location).lower())
 
@@ -142,12 +140,10 @@ def get_icon(outer_key: str, inner_key: str) -> tuple[str, str]:
     """
     if not config["interface"]["nerd_font"]:
         return ASCII_ICONS.get(outer_key, {}).get(inner_key, (" ", ""))
-    else:
-        return ICONS.get(outer_key, {}).get(inner_key, (" ", ""))
+    return ICONS.get(outer_key, {}).get(inner_key, (" ", ""))
 
 
 def get_toggle_button_icon(key: str) -> str:
     if not config["interface"]["nerd_font"]:
         return ASCII_TOGGLE_BUTTON_ICONS[key]
-    else:
-        return TOGGLE_BUTTON_ICONS[key]
+    return TOGGLE_BUTTON_ICONS[key]

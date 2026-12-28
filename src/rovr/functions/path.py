@@ -60,8 +60,7 @@ def _natsort(key: str) -> tuple[str | int, ...]:
 def natsort(key: str, cache: bool = True) -> tuple[str | int, ...]:
     if cache:
         return _natsort(key)
-    else:
-        return _natsort.__wrapped__(key)
+    return _natsort.__wrapped__(key)
 
 
 def is_hidden_file(entry: os.DirEntry) -> bool:
@@ -235,12 +234,11 @@ def get_extension_sort_key(file_dict: dict) -> tuple[int, str]:
     if "." not in name:
         # files without extensions
         return (1, name.lower())
-    elif name.startswith(".") and name.count(".") == 1:
+    if name.startswith(".") and name.count(".") == 1:
         # dotfiles
         return (2, name[1:].lower())
-    else:
-        # files with extensions
-        return (3, name.split(".")[-1].lower())
+    # files with extensions
+    return (3, name.split(".")[-1].lower())
 
 
 def sorter(
@@ -468,28 +466,27 @@ def get_recursive_files(
                 relative_loc=path.basename(object_path),
             )
         ]
-    else:
-        files = []
-        folders = []
-        for folder, folders_in_folder, files_in_folder in os.walk(object_path):
-            if with_folders:
-                for folder_in_folder in folders_in_folder:
-                    full_path = normalise(path.join(folder, folder_in_folder))
-                    if full_path not in folder:
-                        folders.append(full_path)
-            for file in files_in_folder:
-                full_path = normalise(path.join(folder, file))  # normalise the path
-                files.append(
-                    FileObj(
-                        path=full_path,
-                        relative_loc=normalise(
-                            path.relpath(full_path, path.join(object_path, ".."))
-                        ),
-                    )
-                )
+    files = []
+    folders = []
+    for folder, folders_in_folder, files_in_folder in os.walk(object_path):
         if with_folders:
-            return files, folders
-        return files
+            for folder_in_folder in folders_in_folder:
+                full_path = normalise(path.join(folder, folder_in_folder))
+                if full_path not in folder:
+                    folders.append(full_path)
+        for file in files_in_folder:
+            full_path = normalise(path.join(folder, file))  # normalise the path
+            files.append(
+                FileObj(
+                    path=full_path,
+                    relative_loc=normalise(
+                        path.relpath(full_path, path.join(object_path, ".."))
+                    ),
+                )
+            )
+    if with_folders:
+        return files, folders
+    return files
 
 
 def ensure_existing_directory(directory: str) -> str:

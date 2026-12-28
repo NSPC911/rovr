@@ -212,8 +212,7 @@ class FileList(
         """
         if self.highlighted is not None:
             return self.options[self.highlighted]
-        else:
-            return None
+        return None
 
     def _detail_columns(self) -> tuple[details.DetailColumn, ...]:
         """The configured columns, with the git column hidden outside a work tree.
@@ -264,18 +263,16 @@ class FileList(
                         )
                     )
                 elif pair.strip():
-                    detail_segments.append(
+                    detail_segments.extend((
                         Segment(
                             pair[0],
                             self._detail_rich_style("filelist--git-staged", style),
-                        )
-                    )
-                    detail_segments.append(
+                        ),
                         Segment(
                             pair[1],
                             self._detail_rich_style("filelist--git-unstaged", style),
-                        )
-                    )
+                        ),
+                    ))
                 else:
                     detail_segments.append(Segment(pair, style))
             else:
@@ -904,7 +901,7 @@ class FileList(
     def update_border_subtitle(self) -> None:
         if self.dummy or not self.parent:
             return
-        elif self.select_mode:
+        if self.select_mode:
             total = (
                 len(self.list_of_options)
                 if self.list_of_options
@@ -984,29 +981,28 @@ class FileList(
             if highlighted_option is not None:
                 if highlighted_option.dir_entry.is_file():
                     return
-                else:
-                    to_dir = highlighted_option.dir_entry.path
-                    prev_to_dir = getcwd()
-                    try:
-                        for _ in range(
-                            1000
-                        ):  # hardcoded limitation, I don't want it to remain stuck
-                            folders, files = path_utils.sync_get_cwd_object(
-                                self,
-                                to_dir,
-                                config["interface"]["show_hidden_files"],
-                                sort_by=None,
-                            )
-                            if len(files) != 0 or len(folders) != 1:
-                                break
-                            next_path = folders[0]["dir_entry"].path
-                            if not path.isdir(next_path):
-                                break
-                            prev_to_dir = to_dir
-                            to_dir = next_path
-                        self.app.cd(to_dir, clear_search=True)
-                    except PermissionError:
-                        self.app.cd(prev_to_dir, clear_search=True)
+                to_dir = highlighted_option.dir_entry.path
+                prev_to_dir = getcwd()
+                try:
+                    for _ in range(
+                        1000
+                    ):  # hardcoded limitation, I don't want it to remain stuck
+                        folders, files = path_utils.sync_get_cwd_object(
+                            self,
+                            to_dir,
+                            config["interface"]["show_hidden_files"],
+                            sort_by=None,
+                        )
+                        if len(files) != 0 or len(folders) != 1:
+                            break
+                        next_path = folders[0]["dir_entry"].path
+                        if not path.isdir(next_path):
+                            break
+                        prev_to_dir = to_dir
+                        to_dir = next_path
+                    self.app.cd(to_dir, clear_search=True)
+                except PermissionError:
+                    self.app.cd(prev_to_dir, clear_search=True)
 
     # Unlike for Up/Down/HistBack/HistForward, there is nothing beneficial
     # if you spam the keybind for them, so I don't need to worry about

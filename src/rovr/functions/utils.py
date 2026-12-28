@@ -468,8 +468,7 @@ def command(
         initial_command = list(initial_command)
     if isinstance(initial_command, list):
         return initial_command + [path_str]
-    else:
-        return initial_command + " " + oslex.quote(path_str)
+    return initial_command + " " + oslex.quote(path_str)
 
 
 def s(item: Any, notone: str = "s", isone: str = "") -> str:

@@ -216,17 +216,16 @@ def get_pdf_images(
             env=env,
             startupinfo=startupinfo,
         )
-    else:
-        return _render_with_pdftoppm(
-            pdf_path=pdf_path,
-            first_page=first_page,
-            last_page=last_page,
-            page_count=page_count,
-            poppler_path=poppler_path,
-            thread_count=thread_count,
-            env=env,
-            startupinfo=startupinfo,
-        )
+    return _render_with_pdftoppm(
+        pdf_path=pdf_path,
+        first_page=first_page,
+        last_page=last_page,
+        page_count=page_count,
+        poppler_path=poppler_path,
+        thread_count=thread_count,
+        env=env,
+        startupinfo=startupinfo,
+    )
 
 
 def _render_with_pdftoppm(

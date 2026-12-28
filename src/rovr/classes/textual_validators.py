@@ -43,14 +43,11 @@ class PathNoLongerExists(Validator):
                     for accepted in self.accept
                 ):
                     return self.success()
-                else:
-                    return self.failure()
-            else:
-                return self.failure(
-                    f"A {'folder' if path.isdir(item_path) else 'file'} with that name already exists."
-                )
-        else:
-            return self.success()
+                return self.failure()
+            return self.failure(
+                f"A {'folder' if path.isdir(item_path) else 'file'} with that name already exists."
+            )
+        return self.success()
 
 
 class AllowsExistingFiles(Validator):
@@ -62,10 +59,8 @@ class AllowsExistingFiles(Validator):
         if path.exists(item_path):
             if path.isfile(item_path):
                 return self.success()
-            else:
-                return self.failure("Path is not a file.")
-        else:
-            return self.success()
+            return self.failure("Path is not a file.")
+        return self.success()
 
 
 # look, i dont know where to put this, but since Validator is used by Input

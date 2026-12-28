@@ -375,68 +375,65 @@ class DragAndDrop:
         selected = await self.file_list.get_selected_objects()
         if not selected:
             return None
+        self._mouse_down_widget = (
+            None  # necessary so events.Click doesn't get sent to FileList
+        )
+        self._dnd_dragged_paths = selected
+        self._dnd_conflict_cache.clear()
+        self._dnd_resolved_sources = await asyncio.to_thread(
+            lambda: [(path.normcase(path.realpath(p)), path.isdir(p)) for p in selected]
+        )
+        if len(selected) == 1:
+            icon, icon_color = icons.get_icon_smart(selected[0])
+            label_text = path.basename(selected[0])
+        elif all(path.isdir(p) for p in selected):
+            icon, icon_color = icons.get_icon("folder", "default")
+            label_text = f"{len(selected)} folder{s(selected)}"
         else:
-            self._mouse_down_widget = (
-                None  # necessary so events.Click doesn't get sent to FileList
-            )
-            self._dnd_dragged_paths = selected
-            self._dnd_conflict_cache.clear()
-            self._dnd_resolved_sources = await asyncio.to_thread(
-                lambda: [
-                    (path.normcase(path.realpath(p)), path.isdir(p)) for p in selected
-                ]
-            )
-            if len(selected) == 1:
-                icon, icon_color = icons.get_icon_smart(selected[0])
-                label_text = path.basename(selected[0])
-            elif all(path.isdir(p) for p in selected):
-                icon, icon_color = icons.get_icon("folder", "default")
-                label_text = f"{len(selected)} folder{s(selected)}"
+            # instead of doing a catch-all for files, preferrably we should check whether all items
+            # are the same icon, and if so, use the same icon
+            icos = {icons.get_icon_smart(p) for p in selected}
+            if len(icos) == 1:
+                icon, icon_color = icos.pop()
             else:
-                # instead of doing a catch-all for files, preferrably we should check whether all items
-                # are the same icon, and if so, use the same icon
-                icos = {icons.get_icon_smart(p) for p in selected}
-                if len(icos) == 1:
-                    icon, icon_color = icos.pop()
-                else:
-                    icon, icon_color = icons.get_icon("file", "default")
-                kind = "file" if all(path.isfile(p) for p in selected) else "item"
-                label_text = f"{len(selected)} {kind}{s(selected)}"
+                icon, icon_color = icons.get_icon("file", "default")
+            kind = "file" if all(path.isfile(p) for p in selected) else "item"
+            label_text = f"{len(selected)} {kind}{s(selected)}"
 
-            label: dnd.ImageLabel | dnd.TextLabel = await asyncio.to_thread(
-                render_drag_image,
-                icon,
-                label_text,
-                icon_color,
-                self.theme_variables,
-                selected[0] if len(selected) == 1 else None,
-            ) or dnd.TextLabel(
-                f" {icon}  {label_text}",
-                size=2,
-            )
+        label: dnd.ImageLabel | dnd.TextLabel = await asyncio.to_thread(
+            render_drag_image,
+            icon,
+            label_text,
+            icon_color,
+            self.theme_variables,
+            selected[0] if len(selected) == 1 else None,
+        ) or dnd.TextLabel(
+            f" {icon}  {label_text}",
+            size=2,
+        )
 
-            self._close_portal_transfer()
-            extra_mimes = {
-                # this is the most off-spec way to handle this
-                f"rovr/cwd-{getcwd()}": b"look at mime",
-                f"rovr/count-{len(selected)}": b"look at mime",
-                f"rovr/type-{'folder' if all(path.isdir(p) for p in selected) else 'file'}": b"look at mime",
-            }
-            if sys.platform == "linux":
-                try:
-                    from rovr.functions.file_transfer import export_files
+        self._close_portal_transfer()
+        extra_mimes = {
+            # this is the most off-spec way to handle this
+            f"rovr/cwd-{getcwd()}": b"look at mime",
+            f"rovr/count-{len(selected)}": b"look at mime",
+            f"rovr/type-{'folder' if all(path.isdir(p) for p in selected) else 'file'}": b"look at mime",
+        }
+        if sys.platform == "linux":
+            try:
+                from rovr.functions.file_transfer import export_files
 
-                    key, self._portal_bus = await export_files(selected)
-                    extra_mimes["application/vnd.portal.filetransfer"] = key
-                except Exception as error:
-                    self.log.debug(f"File transfer portal unavailable: {error}")
+                key, self._portal_bus = await export_files(selected)
+                extra_mimes["application/vnd.portal.filetransfer"] = key
+            except Exception as error:
+                self.log.debug(f"File transfer portal unavailable: {error}")
 
-            return dnd.DNDDragOutOperation(
-                [Path(p).as_uri() for p in selected],
-                "either",
-                label=label,
-                extra_mimes=extra_mimes,
-            )
+        return dnd.DNDDragOutOperation(
+            [Path(p).as_uri() for p in selected],
+            "either",
+            label=label,
+            extra_mimes=extra_mimes,
+        )
 
     def _directory_under_pos(self: App, pos: Offset) -> str | None:
         if pos not in self.file_list.content_region:

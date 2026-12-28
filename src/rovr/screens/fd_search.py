@@ -125,8 +125,7 @@ class FileSearch(ModalSearchScreen):
             if should_use:
                 fd_cmd.extend(["--type", FD_TYPE_TO_ALIAS[filter_type]])
         if search_term:
-            fd_cmd.append("--")
-            fd_cmd.append(search_term)
+            fd_cmd.extend(("--", search_term))
         else:
             self.search_options.add_class("empty")
             self.search_options.clear_options()
@@ -164,8 +163,7 @@ class FileSearch(ModalSearchScreen):
 
                 if time() - last_flush < self.STREAM_BATCH_TIME:
                     continue
-                else:
-                    last_flush = time()
+                last_flush = time()
 
                 if is_empty:
                     self.search_options.clear_options()

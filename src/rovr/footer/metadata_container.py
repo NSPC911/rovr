@@ -265,8 +265,7 @@ class MetadataContainer(VerticalScroll, inherit_bindings=False):
             self._size_worker = self.calculate_folder_size(dir_entry.path)
         if self.any_in_queue():
             return
-        else:
-            self._queued_task = None
+        self._queued_task = None
 
     @work(thread=True, exclusive=True, group="folder-size")
     async def calculate_folder_size(self, folder_path: str) -> None:
@@ -323,7 +322,7 @@ class MetadataContainer(VerticalScroll, inherit_bindings=False):
     def on_blur(self) -> None:
         if self._size_worker is None or self.app.app_blurred:
             return
-        elif self._size_worker.state == WorkerState.SUCCESS:
+        if self._size_worker.state == WorkerState.SUCCESS:
             self._size_worker = None
         else:
             self._size_worker.cancel()

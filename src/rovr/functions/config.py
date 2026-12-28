@@ -5,6 +5,7 @@ from functools import cache
 from importlib import import_module, resources
 from importlib.metadata import PackageNotFoundError, version
 from os import path
+from pathlib import Path
 from shutil import which
 from sys import exit
 from typing import Callable, cast
@@ -231,8 +232,10 @@ def _print_toml_context(
     return width
 
 
-def toml_dump(doc_path: str, exception: tomli.TOMLDecodeError) -> None:
+def toml_dump(doc_path: str | Path, exception: tomli.TOMLDecodeError) -> None:
     """Print a TOML parse error and exit."""
+    if isinstance(doc_path, Path):
+        doc_path = str(doc_path.resolve())
     rjust = _print_toml_context(
         doc_path, exception.doc, exception.lineno, exception.colno
     )
@@ -299,7 +302,7 @@ def find_path_line(lines: list[str], path: list) -> int | None:
                 # exact match
                 best_match_line = (i, len(full_path))
                 break
-            elif full_path == path_filtered[: len(full_path)]:
+            if full_path == path_filtered[: len(full_path)]:
                 # partial match, keep searching for better match
                 best_match_line = (
                     (i, len(full_path))
@@ -310,7 +313,7 @@ def find_path_line(lines: list[str], path: list) -> int | None:
 
 
 def schema_dump(
-    doc_path: str,
+    doc_path: str | Path,
     exception: JsonSchemaValueException,
     config_content: str,
     schema: dict,
@@ -330,6 +333,8 @@ def schema_dump(
     from rich.padding import Padding
     from rich.table import Table
 
+    if isinstance(doc_path, Path):
+        doc_path = str(doc_path.resolve())
     # i dont know what sort of mental illness the package has
     # to insert a data prefix to the path, but i cant blame them
     # i would also make stupid mistakes everywhere
@@ -457,8 +462,7 @@ def schema_dump(
                             rule["find"], rule["replace"], fixed_content
                         )
                     if fixed_content != config_content:
-                        with open(doc_path, "w", encoding="utf-8") as _f:
-                            _f.write(fixed_content)
+                        Path(doc_path).write_text(fixed_content, encoding="utf-8")
                         to_print.add_row(
                             "[bright_green]Auto-fix applied! Please re-run rovr.[/]"
                         )
@@ -492,7 +496,7 @@ def load_config() -> tuple[dict, RovrConfig]:
         dict: the config
     """
 
-    user_config_path = path.join(_config_dir(), "config.toml")
+    user_config_path = Path(path.join(_config_dir(), "config.toml"))
     current_version = get_version()
     if current_version == "master":
         schema_ref = "refs/heads/master"
@@ -514,37 +518,33 @@ def load_config() -> tuple[dict, RovrConfig]:
 
     user_config = {}
     user_config_content = ""
-    if path.exists(user_config_path):
-        with open(user_config_path, "r", encoding="utf-8") as f:
-            user_config_content = f.read()
-            if user_config_content:
-                try:
-                    schema_url = f"https://raw.githubusercontent.com/NSPC911/rovr/{schema_ref}/src/rovr/assets/schema.json"
-                    user_config = tomli.loads(user_config_content)
+    if user_config_path.exists():
+        user_config_content = user_config_path.read_text()
+        if user_config_content:
+            try:
+                schema_url = f"https://raw.githubusercontent.com/NSPC911/rovr/{schema_ref}/src/rovr/assets/schema.json"
+                user_config = tomli.loads(user_config_content)
 
-                    # check version
-                    lines = user_config_content.splitlines()
-                    expected_schema_line = f"#:schema {schema_url}"
-                    if lines and lines[0] != expected_schema_line:
-                        # check if it is schema in the first place
-                        header = lines[0].lstrip("\ufeff").lstrip()
-                        if header.startswith("#:schema"):
-                            lines[0] = expected_schema_line
-                        else:
-                            lines.insert(0, expected_schema_line)
+                # check version
+                lines = user_config_content.splitlines()
+                expected_schema_line = f"#:schema {schema_url}"
+                if lines and lines[0] != expected_schema_line:
+                    # check if it is schema in the first place
+                    header = lines[0].lstrip("\ufeff").lstrip()
+                    if header.startswith("#:schema"):
+                        lines[0] = expected_schema_line
+                    else:
+                        lines.insert(0, expected_schema_line)
 
-                        with open(user_config_path, "w", encoding="utf-8") as f:
-                            f.write("\n".join(lines))
+                    Path(user_config_path).write_text("\n".join(lines), encoding="utf-8")
 
-                        display_version = (
-                            f"v{current_version}"
-                            if current_version != "master"
-                            else "master"
-                        )
-                        pprint(f"[yellow]Updated config schema to {display_version}[/]")
+                    display_version = (
+                        f"v{current_version}" if current_version != "master" else "master"
+                    )
+                    pprint(f"[yellow]Updated config schema to {display_version}[/]")
 
-                except tomli.TOMLDecodeError as exc:
-                    toml_dump(user_config_path, exc)
+            except tomli.TOMLDecodeError as exc:
+                toml_dump(user_config_path, exc)
     # Don't really have to consider the else part, because it's created further down
     config_dict = deep_merge(template_config, user_config)
     try:
@@ -683,14 +683,12 @@ def load_keys() -> KeysConfig:
         # )
 
     user_keys = {}
-    user_keys_content = ""
-    with open(user_keys_path, "r", encoding="utf-8") as f:
-        user_keys_content = f.read()
-        if user_keys_content:
-            try:
-                user_keys = tomli.loads(user_keys_content)
-            except tomli.TOMLDecodeError as exc:
-                toml_dump(user_keys_path, exc)
+    user_keys_content = Path(user_keys_path).read_text(encoding="utf-8")
+    if user_keys_content:
+        try:
+            user_keys = tomli.loads(user_keys_content)
+        except tomli.TOMLDecodeError as exc:
+            toml_dump(user_keys_path, exc)
     inherit = user_keys.pop("inherit", None)
     if inherit is not None and (not isinstance(inherit, str) or inherit not in presets):
         # find inherit in config

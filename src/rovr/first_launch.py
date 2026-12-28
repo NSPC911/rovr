@@ -87,7 +87,7 @@ def _escape_toml_string(value: str) -> str:
 def which_magick() -> str | None:
     if which("magick") is not None:
         return "magick"
-    elif which("convert") is not None:
+    if which("convert") is not None:
         try:
             proc = subprocess.run(
                 ["convert", "-version"], capture_output=True, text=True, timeout=2
@@ -352,12 +352,11 @@ class FirstLaunchApp(App, inherit_bindings=False):
                         chunks.append(chunk)
                     data = b"".join(chunks)
                     return PILImage.open(BytesIO(data))
-                else:
-                    self.notify(
-                        f"Failed to load preview image. Code: {response.getcode()}",
-                        severity="error",
-                    )
-                    return None
+                self.notify(
+                    f"Failed to load preview image. Code: {response.getcode()}",
+                    severity="error",
+                )
+                return None
         except error.URLError as exc:
             self.notify(
                 f"Failed to load preview image. Could not connect to the internet.\n{exc}",

@@ -537,8 +537,8 @@ def _run_ui(
 
     new_app = lambda: Application(
         startup_path=args.paths,
-        cwd_file=cwd_file if cwd_file else None,
-        chooser_file=chooser_file if chooser_file else None,
+        cwd_file=cwd_file or None,
+        chooser_file=chooser_file or None,
         show_keys=args.show_keys,
         force_crash_in=args.force_crash_in,
         force_exit_on_shutdown=True,

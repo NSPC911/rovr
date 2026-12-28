@@ -116,8 +116,7 @@ class PinnedSidebar(
                     raise FolderNotFileError(
                         f"Expected a folder but got a file: {pin['path']}"
                     )
-                else:
-                    pass
+                pass
             if "icon" in pin and isinstance(pin["icon"], list) and len(pin["icon"]) == 2:
                 # statically analyzed, it is impossible, but because there
                 # is no way to tell json it is an immutable list, and type
@@ -217,8 +216,7 @@ class PinnedSidebar(
         if not path.isdir(file_path):
             if path.exists(file_path):
                 raise FolderNotFileError(f"Expected a folder but got a file: {file_path}")
-            else:
-                return
+            return
         self.app.cd(file_path, clear_search=True)
         if self.input.value != "":
             # assume that you don't need to reset the highlighted

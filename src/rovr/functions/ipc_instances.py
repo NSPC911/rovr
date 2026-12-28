@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import operator
 import os
 import stat
 from contextlib import suppress
@@ -163,5 +164,5 @@ async def discover_instances() -> list[InstanceInfo]:
     instances = await asyncio.gather(*probes)
     return sorted(
         (instance for instance in instances if instance is not None),
-        key=lambda instance: instance["pid"],
+        key=operator.itemgetter("pid"),
     )

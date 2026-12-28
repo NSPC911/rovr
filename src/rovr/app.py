@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import pathlib
 import sys
 import threading
 from contextlib import suppress
@@ -551,7 +552,7 @@ class Application(
         except Exception as exc:
             if isinstance(on_error, type) and issubclass(on_error, RaiseNow):
                 raise exc
-            elif on_error is not None:
+            if on_error is not None:
                 on_error(exc)
             else:
                 self.notify(
@@ -606,8 +607,7 @@ class Application(
                     message += "Failed to write cwd to stdout!\n"
             else:
                 try:
-                    with open(self._cwd_file, "w", encoding="utf-8") as f:
-                        f.write(getcwd())
+                    pathlib.Path(self._cwd_file).write_text(getcwd(), encoding="utf-8")
                 except OSError:
                     message += (
                         f"Failed to write cwd file `{path.basename(self._cwd_file)}`!\n"
@@ -623,8 +623,9 @@ class Application(
                     message += "Failed to write chooser to stdout!\n"
             else:
                 try:
-                    with open(self._chooser_file, "w", encoding="utf-8") as f:
-                        f.write("\n".join(selected))
+                    pathlib.Path(self._chooser_file).write_text(
+                        "\n".join(selected), encoding="utf-8"
+                    )
                 except OSError:
                     # Any failure writing chooser file should not block exit
                     message += f"Failed to write chooser file `{path.basename(self._chooser_file)}`"
@@ -694,22 +695,20 @@ class Application(
             state_manager.apply_folder_sort_prefs(normalise(getcwd()))
 
         try:
-            worker = self.file_list.update_file_list(
+            return self.file_list.update_file_list(
                 add_to_session=add_to_history,
                 focus_on=focus_on,
                 has_selected=has_selected,
                 callback=callback,
                 clear_search=clear_search,
             )
-            return worker
         except (NoActiveAppError, WorkerFailed) as exc:
             exc = exc.error if isinstance(exc, WorkerFailed) else exc
             if isinstance(exc, NoActiveAppError):
                 # This can only happen if the app is in the process of shutting
                 # down, so we can just ignore this error
                 return
-            else:
-                return exc
+            return exc
 
     @work(thread=True)
     def watch_for_changes_and_update(self) -> None:
@@ -1297,11 +1296,10 @@ class Application(
                 def on_response(selected: str | None) -> None:
                     if selected is None or selected == "":
                         return
-                    else:
-                        self.cd(
-                            path.dirname(selected),
-                            focus_on=path.basename(selected),
-                        )
+                    self.cd(
+                        path.dirname(selected),
+                        focus_on=path.basename(selected),
+                    )
 
                 from rovr.screens import ContentSearch
 

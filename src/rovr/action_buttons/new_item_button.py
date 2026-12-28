@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import pathlib
 from os import makedirs, path
 from tempfile import NamedTemporaryFile
 from typing import cast
@@ -78,8 +79,7 @@ class NewItemButton(Button):
             try:
                 if dir_path := path.dirname(location):
                     makedirs(dir_path, exist_ok=True)
-                with open(location, "w") as f:
-                    f.write("")  # Create an empty file
+                pathlib.Path(location).write_text("")  # Create an empty file
             except Exception as exc:
                 self.notify(
                     message=f"Error creating file '{response}'\n{type(exc).__name__}: {exc}",

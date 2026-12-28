@@ -230,7 +230,7 @@ def existing_dir(value: str) -> str:
     path = Path(value).expanduser().resolve()
     if not path.exists():
         raise argparse.ArgumentTypeError(f"Directory does not exist: {value}")
-    elif not path.is_dir():
+    if not path.is_dir():
         raise argparse.ArgumentTypeError(f"Not a directory: {value}")
     return str(path)
 

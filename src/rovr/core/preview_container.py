@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import pathlib
 import re
 import subprocess
 from contextvars import ContextVar
@@ -225,7 +226,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         )
         if loading_state and self.loading:
             return
-        elif loading_state and not self.loading:
+        if loading_state and not self.loading:
             if self._loading_timer is None:
                 self._loading_timer = self.set_timer(
                     0.25,
@@ -480,7 +481,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                     self.call_from_thread(self.remove_children)
                     self.set_border("title", "")
                     return
-                elif png_bytes == b"cancelled":
+                if png_bytes == b"cancelled":
                     return
 
                 utils.check_cancel()
@@ -1029,7 +1030,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                         content=self._preview_texts["error"],
                     )
                     return
-                elif file_type == "remime":
+                if file_type == "remime":
                     mime_result = preview_utils.get_mime_type(
                         file_path, mtime, ("basic", "puremagic")
                     )
@@ -1125,7 +1126,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             ):
                 self.call_from_thread(self.remove_children)
                 return
-            elif isinstance(exc, FileNotFoundError):
+            if isinstance(exc, FileNotFoundError):
                 self.call_from_thread(self.file_not_found, file_path)
                 return
             self.notify(
@@ -1281,8 +1282,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 elif output == "__stderr__":
                     output_data = process.stderr
                 elif path.exists(output_path):
-                    with open(output_path, "rb") as file:
-                        output_data = file.read()
+                    output_data = pathlib.Path(output_path).read_bytes()
                 else:
                     self.notify(
                         f"Path = {output_path} does not exist",

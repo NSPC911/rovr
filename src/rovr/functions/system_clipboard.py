@@ -67,9 +67,8 @@ async def copy_files_to_system_clipboard(
 
         if output is None or output.returncode == 0:
             return True
-        else:
-            tool = output.args[0] if output.args else "unknown"
-            return ClipboardCommandError(tool, output.returncode, output.stderr)
+        tool = output.args[0] if output.args else "unknown"
+        return ClipboardCommandError(tool, output.returncode, output.stderr)
     except Exception as exc:
         return exc
 

@@ -324,7 +324,7 @@ def get_mime_type(
         # CHECK IF IT IS A SOCKET OR FIFO
         if stat.S_ISFIFO(mode := os_stat(file_path).st_mode):
             return MimeResult("basic", "inode/fifo")
-        elif stat.S_ISSOCK(mode):
+        if stat.S_ISSOCK(mode):
             return MimeResult("basic", "inode/socket")
 
         # Step 1: Try puremagic (magic byte detection) first

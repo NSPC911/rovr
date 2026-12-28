@@ -78,7 +78,7 @@ class ProcessProgressBar(ProgressBar):
         if self.total:
             # i just didnt like how inaccurate 99.5% looks (it shows 100%, which is stupid af)
             return clamp(int(100 * (self.progress / self.total)) / 100, 0.0, 1.0)
-        elif self.total == 0:
+        if self.total == 0:
             return 1.0
         return None
 
@@ -552,7 +552,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                 # ignore
                 bar.advance()
                 continue
-            elif is_real_dir(file):
+            if is_real_dir(file):
                 bar.set_text(file)
                 if shutil.rmtree.avoids_symlink_attacks:
                     size = work_size(file)
@@ -568,33 +568,32 @@ class ProcessContainer(Actionable, VerticalScroll):
                     shutil.rmtree(file, onexc=onexc)
                     bar.advance(size)
                     continue
-                else:
-                    directories: list[str] = []
-                    for root, dirs, file_names in os.walk(file, topdown=True):
-                        for name in file_names:
-                            if panic_cancel(bar):
+                directories: list[str] = []
+                for root, dirs, file_names in os.walk(file, topdown=True):
+                    for name in file_names:
+                        if panic_cancel(bar):
+                            return
+                        file_path = path.join(root, name)
+                        if not remove_file(file_path):
+                            return
+                    for name in list(dirs):
+                        if panic_cancel(bar):
+                            return
+                        dir_path = path.join(root, name)
+                        if is_link(dir_path):
+                            dirs.remove(name)
+                            if not remove_file(dir_path):
                                 return
-                            file_path = path.join(root, name)
-                            if not remove_file(file_path):
-                                return
-                        for name in list(dirs):
-                            if panic_cancel(bar):
-                                return
-                            dir_path = path.join(root, name)
-                            if is_link(dir_path):
-                                dirs.remove(name)
-                                if not remove_file(dir_path):
-                                    return
-                            else:
-                                directories.append(dir_path)
-                    for dir_path in reversed(directories):
-                        bar.set_text(dir_path)
-                        try:
-                            os.rmdir(dir_path)
-                            bar.advance()
-                        except OSError as exc:
-                            if exc.errno != errno.ENOTEMPTY:
-                                errors.append((dir_path, exc))
+                        else:
+                            directories.append(dir_path)
+                for dir_path in reversed(directories):
+                    bar.set_text(dir_path)
+                    try:
+                        os.rmdir(dir_path)
+                        bar.advance()
+                    except OSError as exc:
+                        if exc.errno != errno.ENOTEMPTY:
+                            errors.append((dir_path, exc))
                 if panic_cancel(bar):
                     break
                 bar.set_text(file)
@@ -1292,7 +1291,7 @@ class ProcessContainer(Actionable, VerticalScroll):
                     shutil.move(source, destination)
                     bar.advance(work_size(source))
                     return True
-                elif source_is_dir:
+                if source_is_dir:
                     os.mkdir(destination)
                     created_directory = True
                 else:

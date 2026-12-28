@@ -1,10 +1,13 @@
 import asyncio
-from contextlib import suppress
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager, suppress
+from time import monotonic
 
-from textual import events, on
+from textual import events, on, work
 from textual.dom import DOMNode
 from textual.screen import ModalScreen
 from textual.widgets import Input, OptionList
+from textual.widgets.option_list import Option
 
 from rovr.classes.mixins import Action, Actionable
 from rovr.classes.textual_options import OptionWithValue
@@ -37,36 +40,6 @@ class ModalSearchScreen(Actionable, ModalScreen, inherit_bindings=False):
 
     def action_cursor_page(self, pages: float) -> None:
         self.search_options.action_cursor_page(pages)
-
-    async def create_proc(self, program: str, *args: str) -> asyncio.subprocess.Process:
-        self.log(f"Creating process: {program} {' '.join(args)}")
-        task = asyncio.create_task(
-            asyncio.create_subprocess_exec(
-                program,
-                *args,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        )
-        try:
-            return await asyncio.shield(task)
-        except asyncio.CancelledError:
-            process = await task
-            await asyncio.shield(self.stop_search_process(process, None))
-            raise
-
-    async def stop_search_process(
-        self,
-        process: asyncio.subprocess.Process,
-        stderr_task: asyncio.Task[bytes] | None,
-    ) -> None:
-        if process.returncode is None:
-            with suppress(ProcessLookupError):
-                process.kill()
-        if stderr_task is not None:
-            stderr_task.cancel()
-            await asyncio.gather(stderr_task, return_exceptions=True)
-        await process.communicate()
 
     def on_mount(self) -> None:
         self.search_input: Input = self.query_one(Input)
@@ -147,3 +120,113 @@ class ModalSearchScreen(Actionable, ModalScreen, inherit_bindings=False):
             # ie click outside
             event.stop()
             dismiss(self, None)
+
+
+class SubprocessSearchScreen(ModalSearchScreen):
+    """Run search commands and clean them up when the query changes."""
+
+    STREAM_BATCH_TIME = 0.25
+
+    @asynccontextmanager
+    async def _process(
+        self, command: list[str]
+    ) -> AsyncIterator[asyncio.subprocess.Process]:
+        self.log(f"Creating process: {' '.join(command)}")
+        start = asyncio.create_task(
+            asyncio.create_subprocess_exec(
+                *command,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        )
+        try:
+            yield await asyncio.shield(start)
+        finally:
+            # Cancellation can arrive before create_subprocess_exec returns.
+            process = await start
+            if process.returncode is None:
+                with suppress(ProcessLookupError):
+                    process.kill()
+                await asyncio.shield(process.communicate())
+
+    async def run_subprocess(self, command: list[str], timeout: float) -> bytes:
+        async with self._process(command) as process, asyncio.timeout(timeout):
+            stdout, _ = await process.communicate()
+            return stdout
+
+    async def _batches(
+        self,
+        stdout: asyncio.StreamReader,
+        timeout: float,
+        create_option: Callable[[str], OptionWithValue | None],
+    ) -> AsyncIterator[list[OptionWithValue]]:
+        pending: list[OptionWithValue] = []
+        last_flush = monotonic()
+        while line := await asyncio.wait_for(stdout.readline(), timeout):
+            option = create_option(line.decode(errors="replace"))
+            if option is None:
+                continue
+            pending.append(option)
+            if monotonic() - last_flush >= self.STREAM_BATCH_TIME:
+                yield pending
+                pending = []
+                last_flush = monotonic()
+        if pending:
+            yield pending
+
+    @work(exclusive=True, group="search")
+    async def stream_search(
+        self,
+        command: list[str],
+        term: str,
+        timeout: float,
+        create_option: Callable[[str], OptionWithValue | None],
+    ) -> None:
+        options = self.search_options
+        self.is_loading = False
+        options.border_subtitle = ""
+        term = term.strip()
+        if not term:
+            options.add_class("empty")
+            options.clear_options()
+            return
+
+        await asyncio.sleep(0.15)
+        options.set_options([Option("  Searching...", disabled=True)])
+        first_batch = True
+        try:
+            async with self._process([*command, "--", term]) as process:
+                assert process.stdout is not None
+                self.is_loading = True
+                async for batch in self._batches(process.stdout, timeout, create_option):
+                    if first_batch:
+                        options.set_options(batch)
+                        options.remove_class("empty")
+                        first_batch = False
+                    else:
+                        options.add_options(batch)
+                    if options.highlighted is None:
+                        options.highlighted = 0
+                    self.update_subtitle()
+                await asyncio.wait_for(process.wait(), timeout)
+        except OSError as exc:
+            self.is_loading = False
+            msg = (
+                f"  {command[0]} took too long to respond"
+                if isinstance(exc, TimeoutError)
+                else f"  {command[0]} is missing on $PATH or cannot be executed"
+            )
+            options.set_options([
+                Option(msg, disabled=True),
+                Option(f"{type(exc).__name__}: {exc}", disabled=True),
+            ])
+            return
+
+        self.is_loading = False
+        if first_batch:
+            options.set_options([Option("  --No matches found--", disabled=True)])
+            options.add_class("empty")
+            options.border_subtitle = ""
+        else:
+            self.update_subtitle()

@@ -1,11 +1,8 @@
-import asyncio
-import contextlib
 from functools import partial
 from os import path
-from time import time
 from typing import ClassVar
 
-from textual import on, work
+from textual import on
 from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.containers import VerticalGroup
@@ -15,7 +12,7 @@ from textual.widgets.selection_list import Selection
 
 from rovr.classes.mixins import CheckboxRenderingMixin, SelectionNavigationMixin
 from rovr.classes.textual_options import OptionWithValue
-from rovr.components.base_search_screen import FilterInput, ModalSearchScreen
+from rovr.components.base_search_screen import FilterInput, SubprocessSearchScreen
 from rovr.components.special_option_lists import DoubleClickableScrollOffOptionList
 from rovr.functions import path as path_utils
 from rovr.functions.icons import get_icon_for_file, get_icon_for_folder
@@ -76,11 +73,10 @@ class FileSearchToggles(
         self.border_title = "fd options"
 
 
-class FileSearch(ModalSearchScreen):
+class FileSearch(SubprocessSearchScreen):
     """Search for files recursively using fd."""
 
     key_contexts = ("file_search", "filter_modal")
-    STREAM_BATCH_TIME: float = 0.25
 
     def compose(self) -> ComposeResult:
         with VerticalGroup(id="file_search_group", classes="file_search_group"):
@@ -99,123 +95,28 @@ class FileSearch(ModalSearchScreen):
         super().on_mount()
         self.search_input.border_title = "Find Files"
         self.search_options.border_title = "Files"
-        self.fd_updater(Input.Changed(self.search_input, value=""))
+        self.fd_updater("")
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        self.fd_updater(event=event)
+        self.fd_updater(event.value)
 
-    @work(exclusive=True, group="search")
-    async def fd_updater(self, event: Input.Changed) -> None:
-        self.is_loading = False
-        search_term = event.value.strip()
-        fd_exec = config["plugins"]["fd"]["executable"]
-
-        fd_cmd = [fd_exec]
-        if config["plugins"]["fd"]["search_hidden"]:
+    def fd_updater(self, term: str) -> None:
+        settings = config["plugins"]["fd"]
+        fd_cmd = [settings["executable"]]
+        if settings["search_hidden"]:
             fd_cmd.append("--hidden")
-        if not config["plugins"]["fd"]["relative_paths"]:
+        if not settings["relative_paths"]:
             fd_cmd.append("--absolute-path")
-        if config["plugins"]["fd"]["follow_symlinks"]:
+        if settings["follow_symlinks"]:
             fd_cmd.append("--follow")
-        if config["plugins"]["fd"]["no_ignore_parent"]:
+        if settings["no_ignore_parent"]:
             fd_cmd.append("--no-ignore-parent")
-        if config["plugins"]["fd"]["threads"]:
-            fd_cmd.extend(("--threads", str(config["plugins"]["fd"]["threads"])))
+        if settings["threads"]:
+            fd_cmd.extend(("--threads", str(settings["threads"])))
         for filter_type, should_use in FILTER_TYPES.items():
             if should_use:
                 fd_cmd.extend(["--type", FD_TYPE_TO_ALIAS[filter_type]])
-        if search_term:
-            fd_cmd.extend(("--", search_term))
-        else:
-            self.search_options.add_class("empty")
-            self.search_options.clear_options()
-            self.search_options.border_subtitle = ""
-            return
-        await asyncio.sleep(0.15)
-        self.search_options.set_options([Option("  Searching...", disabled=True)])
-        fd_process = None
-        stderr_task: asyncio.Task[bytes] | None = None
-        try:
-            fd_process = await self.create_proc(*fd_cmd)
-            timeout = float(config["plugins"]["fd"]["timeout"])
-
-            if fd_process.stderr is not None:
-                stderr_task = asyncio.create_task(fd_process.stderr.read())
-
-            pending_options: list[OptionWithValue] = []
-            is_empty = True
-            last_flush = time()
-            self.is_loading = True
-
-            while True:
-                if fd_process.stdout is None:
-                    break
-
-                line = await asyncio.wait_for(fd_process.stdout.readline(), timeout)
-                if not line:
-                    break
-
-                option = self.create_option(line.decode(errors="replace"))
-                if option is None:
-                    continue
-
-                pending_options.append(option)
-
-                if time() - last_flush < self.STREAM_BATCH_TIME:
-                    continue
-                last_flush = time()
-
-                if is_empty:
-                    self.search_options.clear_options()
-                    self.search_options.remove_class("empty")
-                    is_empty = False
-
-                self.search_options.add_options(pending_options)
-                pending_options.clear()
-                if self.search_options.highlighted is None:
-                    self.search_options.highlighted = 0
-                self.update_subtitle()
-
-            if pending_options:
-                if is_empty:
-                    self.search_options.clear_options()
-                    self.search_options.remove_class("empty")
-                self.search_options.add_options(pending_options)
-            self.is_loading = False
-            self.update_subtitle()
-
-            await asyncio.wait_for(fd_process.wait(), timeout)
-
-            if stderr_task is not None:
-                with contextlib.suppress(asyncio.CancelledError):
-                    await stderr_task
-
-            if not self.search_options.get_option_at_index(0).disabled:
-                if self.search_options.highlighted is None:
-                    self.search_options.highlighted = 0
-                return
-
-            self.search_options.set_options((
-                Option("  --No matches found--", disabled=True),
-            ))
-            self.search_options.add_class("empty")
-            self.search_options.border_subtitle = ""
-            if not stderr_task:
-                return
-        except (OSError, asyncio.exceptions.TimeoutError) as exc:
-            msg = (
-                "  fd took too long to respond"
-                if isinstance(exc, asyncio.exceptions.TimeoutError)
-                else "  fd is missing on $PATH or cannot be executed"
-            )
-            self.search_options.set_options([
-                Option(msg, disabled=True),
-                Option(f"{type(exc).__name__}: {exc}", disabled=True),
-            ])
-            return
-        finally:
-            if fd_process is not None:
-                await asyncio.shield(self.stop_search_process(fd_process, stderr_task))
+        self.stream_search(fd_cmd, term, float(settings["timeout"]), self.create_option)
 
     @on(SelectionList.SelectionToggled)
     def toggles_toggled(self, event: SelectionList.SelectionToggled) -> None:

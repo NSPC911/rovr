@@ -1,11 +1,8 @@
-import asyncio
-import contextlib
 from functools import partial
 from os import path
-from time import time
 from typing import ClassVar
 
-from textual import on, work
+from textual import on
 from textual.app import ComposeResult
 from textual.binding import BindingType
 from textual.containers import VerticalGroup
@@ -19,7 +16,7 @@ from rovr.classes.mixins import (
     SelectionNavigationMixin,
 )
 from rovr.classes.textual_options import OptionWithValue
-from rovr.components.base_search_screen import FilterInput, ModalSearchScreen
+from rovr.components.base_search_screen import FilterInput, SubprocessSearchScreen
 from rovr.components.special_option_lists import DoubleClickableOptionList
 from rovr.functions import path as path_utils
 from rovr.functions.icons import get_icon_for_file, get_icon_for_folder
@@ -62,12 +59,10 @@ class ContentSearchToggles(
         self.border_title = "rg options"
 
 
-class ContentSearch(ModalSearchScreen):
+class ContentSearch(SubprocessSearchScreen):
     """Search file contents recursively using rg."""
 
     key_contexts = ("content_search", "filter_modal")
-
-    STREAM_BATCH_TIME: float = 0.25
 
     def compose(self) -> ComposeResult:
         with VerticalGroup(id="content_search_group"):
@@ -86,122 +81,25 @@ class ContentSearch(ModalSearchScreen):
         super().on_mount()
         self.search_input.border_title = "Find in files"
         self.search_options.border_title = "Results"
-        self.rg_updater(Input.Changed(self.search_input, value=""))
+        self.rg_updater("")
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        self.rg_updater(event=event)
+        self.rg_updater(event.value)
 
-    @work(exclusive=True, group="search")
-    async def rg_updater(self, event: Input.Changed) -> None:
-        self.is_loading = False
-        self.search_options.border_subtitle = ""
-        search_term = event.value.strip()
-        rg_exec = config["plugins"]["rg"]["executable"]
-
-        rg_cmd = [rg_exec, "--count", "--color=never"]
-        if config["plugins"]["rg"]["search_hidden"]:
+    def rg_updater(self, term: str) -> None:
+        settings = config["plugins"]["rg"]
+        rg_cmd = [settings["executable"], "--count", "--color=never"]
+        if settings["search_hidden"]:
             rg_cmd.append("--hidden")
-        if config["plugins"]["rg"]["follow_symlinks"]:
+        if settings["follow_symlinks"]:
             rg_cmd.append("--follow")
-        if config["plugins"]["rg"]["no_ignore_parent"]:
+        if settings["no_ignore_parent"]:
             rg_cmd.append("--no-ignore-parent")
-        if not config["plugins"]["rg"]["case_sensitive"]:
+        if not settings["case_sensitive"]:
             rg_cmd.append("--ignore-case")
-        if config["plugins"]["rg"]["threads"]:
-            rg_cmd.extend(("--threads", str(config["plugins"]["rg"]["threads"])))
-        if search_term:
-            rg_cmd.extend(("--", search_term))
-        else:
-            self.search_options.add_class("empty")
-            self.search_options.clear_options()
-            self.search_options.border_subtitle = ""
-            return
-        await asyncio.sleep(0.15)
-        self.search_options.set_options([Option("  Searching...", disabled=True)])
-        rg_process = None
-        stderr_task: asyncio.Task[bytes] | None = None
-        try:
-            rg_process = await self.create_proc(*rg_cmd)
-            timeout = float(config["plugins"]["rg"]["timeout"])
-
-            if rg_process.stderr is not None:
-                stderr_task = asyncio.create_task(rg_process.stderr.read())
-
-            pending_options: list[OptionWithValue] = []
-            is_empty = True
-            last_flush = time()
-            self.is_loading = True
-
-            while True:
-                if rg_process.stdout is None:
-                    break
-
-                line = await asyncio.wait_for(rg_process.stdout.readline(), timeout)
-                if not line:
-                    break
-
-                counted_option = self.create_option(line.decode(errors="replace"))
-                if counted_option is None:
-                    continue
-
-                pending_options.append(counted_option[1])
-
-                if time() - last_flush < self.STREAM_BATCH_TIME:
-                    continue
-
-                last_flush = time()
-
-                if is_empty:
-                    self.search_options.clear_options()
-                    self.search_options.remove_class("empty")
-                    is_empty = False
-
-                self.search_options.add_options(pending_options)
-                pending_options.clear()
-                if self.search_options.highlighted is None:
-                    self.search_options.highlighted = 0
-                self.update_subtitle()
-
-            if pending_options:
-                if is_empty:
-                    self.search_options.clear_options()
-                    self.search_options.remove_class("empty")
-                self.search_options.add_options(pending_options)
-            self.is_loading = False
-            self.update_subtitle()
-
-            await asyncio.wait_for(rg_process.wait(), timeout)
-
-            if stderr_task is not None:
-                with contextlib.suppress(asyncio.CancelledError):
-                    await stderr_task
-
-            if not self.search_options.get_option_at_index(0).disabled:
-                if self.search_options.highlighted is None:
-                    self.search_options.highlighted = 0
-                return
-
-            self.search_options.set_options((
-                Option("  --No matches found--", disabled=True),
-            ))
-            self.search_options.add_class("empty")
-            self.search_options.border_subtitle = ""
-            if not stderr_task:
-                return
-        except (OSError, asyncio.exceptions.TimeoutError) as exc:
-            msg = (
-                "  rg took too long to respond"
-                if isinstance(exc, asyncio.exceptions.TimeoutError)
-                else "  rg is missing on $PATH or cannot be executed"
-            )
-            self.search_options.set_options([
-                Option(msg, disabled=True),
-                Option(f"{type(exc).__name__}: {exc}", disabled=True),
-            ])
-            return
-        finally:
-            if rg_process is not None:
-                await asyncio.shield(self.stop_search_process(rg_process, stderr_task))
+        if settings["threads"]:
+            rg_cmd.extend(("--threads", str(settings["threads"])))
+        self.stream_search(rg_cmd, term, float(settings["timeout"]), self.create_option)
 
     @on(SelectionList.SelectionToggled)
     def toggles_toggled(self, event: SelectionList.SelectionToggled) -> None:
@@ -211,7 +109,7 @@ class ContentSearch(ModalSearchScreen):
             )
         self.post_message(Input.Changed(self.search_input, value=self.search_input.value))
 
-    def create_option(self, raw_line: str) -> tuple[int, OptionWithValue] | None:
+    def create_option(self, raw_line: str) -> OptionWithValue | None:
         if ":" not in raw_line:
             return None
         raw_path, raw_count = raw_line.rsplit(":", 1)
@@ -229,11 +127,4 @@ class ContentSearch(ModalSearchScreen):
             icon_factory = partial(get_icon_for_folder, file_path)
         else:
             icon_factory = partial(get_icon_for_file, file_path)
-        return (
-            count,
-            OptionWithValue(
-                icon_factory,
-                display_text,
-                file_path,
-            ),
-        )
+        return OptionWithValue(icon_factory, display_text, file_path)

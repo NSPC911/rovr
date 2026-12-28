@@ -1,6 +1,4 @@
-import asyncio
 import contextlib
-import subprocess
 from typing import cast
 
 from textual import on, work
@@ -10,13 +8,13 @@ from textual.widgets import Input, OptionList
 from textual.worker import WorkerCancelled
 
 from rovr.classes.textual_options import OptionWithValue
-from rovr.components.base_search_screen import FilterInput, ModalSearchScreen
+from rovr.components.base_search_screen import FilterInput, SubprocessSearchScreen
 from rovr.components.special_option_lists import DoubleClickableOptionList
 from rovr.functions.utils import dismiss, should_cancel
 from rovr.variables.constants import config
 
 
-class ZDToDirectory(ModalSearchScreen):
+class ZDToDirectory(SubprocessSearchScreen):
     """Screen with a dialog to z to a directory, using zoxide"""
 
     key_contexts = ("directory_jump", "filter_modal")
@@ -64,19 +62,6 @@ class ZDToDirectory(ModalSearchScreen):
         self.log(f"Problems while parsing zoxide line - '{line}'")
         return line, None
 
-    async def _run_subprocess(
-        self, command: list[str], timeout: float
-    ) -> subprocess.CompletedProcess[bytes]:
-        result = await asyncio.to_thread(
-            subprocess.run,
-            command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=timeout,
-            check=False,
-        )
-        return cast(subprocess.CompletedProcess[bytes], result)
-
     @work(exclusive=True, group="zoxide-updater")
     async def zoxide_updater(self, event: Input.Changed) -> None:
         """Update the list"""
@@ -93,17 +78,15 @@ class ZDToDirectory(ModalSearchScreen):
 
         zoxide_cmd += search_term.split()
         try:
-            result = await self._run_subprocess(zoxide_cmd, 3)
-            stdout = result.stdout
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            # zoxide not installed
+            stdout = await self.run_subprocess(zoxide_cmd, 3)
+        except OSError as exc:
             self.search_options.clear_options()
             self.search_options.add_option(
                 OptionWithValue(
                     None,
-                    "  zoxide is missing on $PATH or cannot be executed"
-                    if isinstance(exc, OSError)
-                    else "  zoxide took too long to respond",
+                    "  zoxide took too long to respond"
+                    if isinstance(exc, TimeoutError)
+                    else "  zoxide is missing on $PATH or cannot be executed",
                     disabled=True,
                 )
             )
@@ -163,8 +146,8 @@ class ZDToDirectory(ModalSearchScreen):
             dismiss(self, None)
             return
         # ignore if zoxide got uninstalled, why are you doing this
-        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-            await self._run_subprocess(["zoxide", "add", selected_value], 3)
+        with contextlib.suppress(OSError):
+            await self.run_subprocess(["zoxide", "add", selected_value], 3)
         if not event.option.disabled:
             dismiss(self, selected_value)
         else:

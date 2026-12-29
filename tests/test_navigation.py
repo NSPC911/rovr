@@ -4,9 +4,11 @@ from typing import Any, cast
 
 import pytest
 from textual import events, on
-from textual.widgets import Tabs
+from textual.app import App
+from textual.widgets import OptionList, Tabs
 
 from rovr.app import Application
+from rovr.classes.mixins import CursorNavigationMixin, ScrollOffMixin
 from rovr.components.search_container import SearchInput
 from rovr.functions.cwd import chdir, getcwd
 from rovr.header.tabs import TablineTab
@@ -421,3 +423,23 @@ async def test_right_click_empty(tmp_path: Path) -> None:
             control=False,
             times=1,
         )
+
+
+class ScrollList(ScrollOffMixin, CursorNavigationMixin, OptionList):
+    pass
+
+
+@pytest.mark.parametrize("count", [11, 12])
+async def test_scrolloff_centers_and_wraps(count: int) -> None:
+    options = ScrollList(*(str(i) for i in range(count)))
+    async with App().run_test(size=(30, 8)) as pilot:
+        await pilot.app.mount(options)
+        await pilot.pause()
+        assert options.scrollable_content_region.height == 6
+        options.highlighted = 0
+        for direction in (-1, 1):
+            for step in range(1, count + 1):
+                options.action_cursor(direction)
+                index = direction * step % count
+                assert options.highlighted == index
+                assert options.scroll_offset.y == min(max(index - 3, 0), count - 6)

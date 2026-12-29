@@ -438,7 +438,7 @@ class ScrollOffMixin:
         Args:
             top: Ensure highlighted option is at the top of the widget.
             scrolloff: Minimum number of lines to keep visible above/below the highlighted option.
-                If scrolloff is larger than half the screen height, the cursor will be centered.
+                If both margins don't fit, the cursor will be centered.
             immediate: If True, scroll immediately without animation.
         """
         highlighted = self.highlighted
@@ -453,31 +453,15 @@ class ScrollOffMixin:
             return
         height = self._heights[highlighted]
 
-        # --peak-monkey-patching #
-        scrollable_height = self.scrollable_content_region.height
-
-        # yazi like
-        if scrolloff > scrollable_height / 2:
-            super().scroll_to_region(
-                Region(0, y, self.scrollable_content_region.width, height),
-                force=True,
-                animate=False,
-                center=True,
-                immediate=immediate,
-            )
+        spare = self.scrollable_content_region.height - height
+        if top or spare <= 0:
+            target = y
+        elif 2 * scrolloff > spare:
+            # Use the same middle row in both directions.
+            target = y - (spare + 1) // 2
         else:
-            adjusted_y = max(0, y - scrolloff)
-            adjusted_height = height + scrolloff * 2
-
-            super().scroll_to_region(
-                Region(
-                    0, adjusted_y, self.scrollable_content_region.width, adjusted_height
-                ),
-                force=True,
-                animate=False,
-                top=top,
-                immediate=immediate,
-            )
+            target = clamp(self.scroll_offset.y, y + scrolloff - spare, y - scrolloff)
+        self.scroll_to(y=target, force=True, animate=False, immediate=immediate)
 
 
 class Action(NamedTuple):

@@ -2,6 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -127,6 +128,8 @@ async def test_conn_identifies_instance(monkeypatch: pytest.MonkeyPatch) -> None
         ("clipboard", ["invalid"], "clipboard action is not valid"),
         ("tab", [], "tab action not provided"),
         ("tab", ["invalid"], "tab action is not valid"),
+        ("tab", ["focus"], "too few arguments"),
+        ("tab", ["focus", "0", "1"], "too many arguments"),
         ("theme", [], "theme action not provided"),
         ("theme", ["invalid"], "theme action is not valid"),
         ("theme", ["set"], "theme name not provided"),
@@ -145,6 +148,48 @@ async def test_conn_validates_actions(action: str, args: list[str], error: str) 
     )
 
     assert response(writer) == {"ok": False, "err": error}
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["new"],
+        ["new", "--focus"],
+        ["new", ".", "--focus"],
+        ["focus", "1"],
+        ["close"],
+        ["close", "1"],
+        ["history"],
+        ["history", "1"],
+    ],
+)
+async def test_tab_arguments(args: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    tab = SimpleNamespace(
+        directory=".", session=SimpleNamespace(directories=["."], historyIndex=0)
+    )
+    tabs = Mock(tabs=[object(), tab], active_tab=tab)
+    tabs.add_tab = AsyncMock(return_value=tab)
+    tabs.remove_tab = AsyncMock()
+    monkeypatch.setattr(ipc_receiver, "check_permission", AsyncMock(return_value=True))
+    writer = Writer()
+    await ipc_receiver.conn(
+        cast(Any, SimpleNamespace(tabWidget=tabs)),
+        reader_for({"token": "secret", "action": "tab", "args": args}),
+        cast(Any, writer),
+        "secret",
+    )
+    assert response(writer)["ok"]
+    match args[0]:
+        case "new":
+            tabs.add_tab.assert_awaited_once_with(
+                ipc_receiver.getcwd(), focus="--focus" in args
+            )
+        case "focus":
+            tabs.action_activate_tab.assert_called_once_with(1)
+        case "close":
+            tabs.remove_tab.assert_awaited_once_with(tab)
+        case "history":
+            assert response(writer)["out"] == {"directories": ["."], "index": 0}
 
 
 async def test_conn_copies_existing_items(

@@ -222,6 +222,17 @@ async def conn(
         case "tab":
             if len(args) == 0:
                 return assemble_and_write(writer, False, None, "tab action not provided")
+
+            def arg_counter(minimum: int, maximum: int) -> bool:
+                nonlocal ok, err
+                if len(args) < minimum:
+                    ok = False
+                    err = "too few arguments"
+                elif len(args) > maximum:
+                    ok = False
+                    err = "too many arguments"
+                return ok
+
             match args[0]:
                 case "list":
                     if await checker():
@@ -234,19 +245,13 @@ async def conn(
                             if tab is active:
                                 out["focused"] = i
                 case "new":
-                    if len(args) > 3:
-                        ok = False
-                        err = "too many arguments"
-                    elif await checker():
+                    if arg_counter(1, 3) and await checker():
                         # optional path argument, if not provided, use cwd
                         # also may contain --focus flag, if not provided, do not focus
                         focus = "--focus" in args
-                        if len(args) == 2 and focus:
-                            # use cwd
-                            path = getcwd()
-                        elif len(args) == 2 and not focus:
-                            # use provided path
-                            path = os.path.abspath(args[1])
+                        if len(args) == 2:
+                            #           use cwd                       use provided path
+                            path = getcwd() if focus else os.path.abspath(args[1])
                         elif len(args) == 3 and focus:
                             path = os.path.abspath(
                                 args[1] if args[1] != "--focus" else args[2]
@@ -258,14 +263,7 @@ async def conn(
                         index = self.tabWidget.tabs.index(tab)
                         out = {"index": index, "path": tab.directory}
                 case "focus":
-                    if len(args) != 2:
-                        ok = False
-                        err = (
-                            "too many arguments"
-                            if len(args) > 2
-                            else "tab index not provided"
-                        )
-                    elif await checker():
+                    if arg_counter(2, 2) and await checker():
                         try:
                             index = int(args[1])
                         except ValueError:
@@ -277,14 +275,11 @@ async def conn(
                                 err = "tab index out of range"
                             else:
                                 self.tabWidget.action_activate_tab(index)
-                case "close":
-                    if len(args) > 2:
-                        ok = False
-                        err = "too many arguments"
-                    elif self.tabWidget.active_tab is None:
+                case "close" | "history":
+                    if self.tabWidget.active_tab is None:
                         ok = False
                         err = "no active tab somehow"
-                    elif await checker():
+                    elif arg_counter(1, 2) and await checker():
                         try:
                             index = (
                                 int(args[1])
@@ -298,35 +293,18 @@ async def conn(
                             if index < 0 or index >= len(self.tabWidget.tabs):
                                 ok = False
                                 err = "tab index out of range"
-                            elif index == 0 and len(self.tabWidget.tabs) == 1:
+                            elif (
+                                args[0] == "close"
+                                and index == 0
+                                and len(self.tabWidget.tabs) == 1
+                            ):
                                 ok = False
                                 err = "cannot close the only tab"
-                            else:
+                            elif args[0] == "close":
                                 await self.tabWidget.remove_tab(
                                     self.tabWidget.tabs[index]
                                 )
-                case "history":
-                    if len(args) > 2:
-                        ok = False
-                        err = "too many arguments for history"
-                    elif self.tabWidget.active_tab is None:
-                        ok = False
-                        err = "no active tab somehow"
-                    elif await checker():
-                        try:
-                            index = (
-                                int(args[1])
-                                if len(args) == 2
-                                else self.tabWidget.tabs.index(self.tabWidget.active_tab)
-                            )
-                        except ValueError:
-                            ok = False
-                            err = "tab index must be an integer"
-                        else:
-                            if index < 0 or index >= len(self.tabWidget.tabs):
-                                ok = False
-                                err = "tab index out of range"
-                            else:
+                            elif args[0] == "history":
                                 tab = self.tabWidget.tabs[index]
                                 out = {
                                     "directories": list(tab.session.directories),

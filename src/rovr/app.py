@@ -1227,19 +1227,23 @@ class Application(
                 severity="error",
             )
             return
+        try:
 
-        def on_response(response: str) -> None:
-            """Handle the response from the ZDToDirectory dialog."""
-            if response:
-                pathInput: PathInput = self.query_one(PathInput)
-                pathInput.value = response
-                pathInput.on_input_submitted(
-                    PathInput.Submitted(pathInput, pathInput.value)
-                )
+            def on_response(response: str) -> None:
+                """Handle the response from the ZDToDirectory dialog."""
+                if response:
+                    pathInput: PathInput = self.query_one(PathInput)
+                    pathInput.value = response
+                    pathInput.on_input_submitted(
+                        PathInput.Submitted(pathInput, pathInput.value)
+                    )
 
-        from rovr.screens import ZDToDirectory
+            from rovr.screens import ZDToDirectory
 
-        self.push_screen(ZDToDirectory(), on_response)
+            self.push_screen(ZDToDirectory(), on_response)
+        except Exception as exc:
+            dump_exc(self, exc)
+            self.notify(str(exc), title="Plugins: zoxide", severity="error", markup=False)
 
     def action_show_keybinds(self) -> None:
         from rovr.screens import Keybinds, ScopedKeybinds
@@ -1251,46 +1255,40 @@ class Application(
 
         if not config["plugins"]["fd"]["enabled"]:
             return
-        fd_exec = shutil.which(config["plugins"]["fd"]["executable"]) or shutil.which(
-            "fd"
-        )
-        if fd_exec is not None:
-            try:
-
-                def on_response(selected: str | None) -> None:
-                    if selected is None or selected == "":
-                        return
-                    if path.isdir(selected):
-                        self.cd(selected)
-                    else:
-                        self.cd(
-                            path.dirname(selected),
-                            focus_on=path.basename(selected),
-                        )
-
-                from rovr.screens import FileSearch
-
-                self.push_screen(FileSearch(), on_response)
-            except Exception as exc:
-                dump_exc(self, exc)
-                self.notify(str(exc), title="Plugins: fd", severity="error", markup=False)
-        else:
+        if shutil.which(config["plugins"]["fd"]["executable"]) is None:
             self.notify(
                 f"{config['plugins']['fd']['executable']} cannot be found in PATH.",
                 title="Plugins: fd",
                 severity="error",
                 markup=False,
             )
+            return
+        try:
+
+            def on_response(selected: str | None) -> None:
+                if selected is None or selected == "":
+                    return
+                if path.isdir(selected):
+                    self.cd(selected)
+                else:
+                    self.cd(
+                        path.dirname(selected),
+                        focus_on=path.basename(selected),
+                    )
+
+            from rovr.screens import FileSearch
+
+            self.push_screen(FileSearch(), on_response)
+        except Exception as exc:
+            dump_exc(self, exc)
+            self.notify(str(exc), title="Plugins: fd", severity="error", markup=False)
 
     def action_search_rg(self) -> None:
         import shutil
 
         if not config["plugins"]["rg"]["enabled"]:
             return
-        rg_exec = shutil.which(config["plugins"]["rg"]["executable"]) or shutil.which(
-            "rg"
-        )
-        if rg_exec is not None:
+        if shutil.which(config["plugins"]["rg"]["executable"]) is not None:
             try:
 
                 def on_response(selected: str | None) -> None:

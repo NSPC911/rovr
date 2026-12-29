@@ -1,38 +1,39 @@
 import os
-from typing import Callable, Literal, NamedTuple, NotRequired, TypeAlias, TypedDict
+import typing
 
-KeyMap: TypeAlias = "dict[str, KeyBinding | KeyMap | str]"
+T = typing.TypeVar("T")
 
+KeyMap: typing.TypeAlias = "dict[str, KeyBinding | KeyMap | str]"
 
-SortByOptions: TypeAlias = Literal[
+SortByOptions: typing.TypeAlias = typing.Literal[
     "name", "size", "modified", "created", "extension", "natural"
 ]
 
-ShellRunTypes: TypeAlias = Literal["suspend", "background", "orphan"]
+ShellRunTypes: typing.TypeAlias = typing.Literal["suspend", "background", "orphan"]
 
-KeysConfig: TypeAlias = dict[str, KeyMap]
+KeysConfig: typing.TypeAlias = dict[str, KeyMap]
 
 type CacheSource = tuple[str, os.stat_result, tuple[str, str]]
 
-CallableNone: TypeAlias = Callable[[], None]
+CallableNone: typing.TypeAlias = typing.Callable[[], None]
 
 
-class BarPanicDismissible(TypedDict):
+class BarPanicDismissible(typing.TypedDict):
     message: str
     subtitle: str
 
 
-class BarPanicNotify(TypedDict):
+class BarPanicNotify(typing.TypedDict):
     message: str
     title: str
 
 
-class KeyBinding(TypedDict):
+class KeyBinding(typing.TypedDict):
     action: str
-    desc: NotRequired[str]
+    desc: typing.NotRequired[str]
 
 
-class Command(NamedTuple):
+class Command(typing.NamedTuple):
     command: str | list[str]
     run_type: ShellRunTypes
 

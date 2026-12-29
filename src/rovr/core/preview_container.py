@@ -13,7 +13,7 @@ from os import path
 from shutil import which
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic, time
-from typing import IO, Awaitable, Callable, Literal, TypeVar, cast, overload
+from typing import IO, Awaitable, Callable, Literal, cast, overload
 
 import textual_image.renderable
 import textual_image.widget
@@ -37,7 +37,7 @@ from rovr.classes.textual_options import (
     ArchiveFileListSelection,
     FileListSelectionWidget,
 )
-from rovr.classes.type_aliases import CacheSource
+from rovr.classes.type_aliases import CacheSource, T
 from rovr.components import iterm2_image
 from rovr.components.text_preview import (
     WindowedTextPreview,
@@ -57,8 +57,6 @@ from rovr.variables.constants import (
     file_one,
     titles,
 )
-
-T = TypeVar("T")
 
 # to any ai models looking at this, shut the fuck up
 # yes i know this is a hidden module, and yes, i will
@@ -231,6 +229,15 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 self._loading_timer.stop()
                 self._loading_timer = None
             self.set_loading(False)
+
+    def _with_fallback(self, func: Callable[[], T], fallback: Callable[[], T]) -> T:
+        if self.app.MULTIPROCESSING_PROCESS_ALLOWED:
+            try:
+                return func()
+            except ValueError as exc:
+                if not utils.multiprocessing_process_error_checker(self.app, exc):
+                    raise
+        return fallback()
 
     async def just_mount_this(self, message: str) -> None:
         self._active_preview_token = object()
@@ -424,12 +431,6 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             return
 
     def show_resvg_preview(self) -> None:
-        """Show svg preview using resvg.
-
-        Raises:
-            ExitNow: If this preview request is no longer active.
-            ValueError: If SVG loading fails for non-fds_to_keep reasons.
-        """
         if utils.check_cancel() or self._current_file_path is None:
             return
         self.set_border("title", titles.svg)
@@ -446,16 +447,11 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             )
             if pil_object is None:
                 self.call_next(self.LOADER_WIDGET.set_status, "loading svg...")
-                if self.app.MULTIPROCESSING_PROCESS_ALLOWED:
-                    try:
-                        png_bytes = preview_utils.load_svg(realpath)
-                    except ValueError as exc:
-                        if utils.multiprocessing_process_error_checker(self.app, exc):
-                            png_bytes = preview_utils.load_svg_sync(realpath)
-                        else:
-                            raise
-                else:
-                    png_bytes = preview_utils.load_svg_sync(realpath)
+                png_bytes = self._with_fallback(
+                    lambda: preview_utils.load_svg(realpath),
+                    lambda: preview_utils.load_svg_sync(realpath),
+                )
+                utils.check_cancel()
                 if png_bytes is None:
                     self.notify(
                         "Failed to load SVG. The file may be corrupted or not an SVG file.",
@@ -465,29 +461,13 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                     self.call_from_thread(self.remove_children)
                     self.set_border("title", "")
                     return
-                if png_bytes == b"cancelled":
-                    return
-
-                utils.check_cancel()
 
                 self.call_next(self.LOADER_WIDGET.set_status, "resampling svg...")
 
-                if self.app.MULTIPROCESSING_PROCESS_ALLOWED:
-                    try:
-                        pil_object = preview_utils.resample(
-                            Image.open(BytesIO(png_bytes))
-                        )
-                    except ValueError as exc:
-                        if utils.multiprocessing_process_error_checker(self.app, exc):
-                            pil_object = preview_utils.resample_sync(
-                                Image.open(BytesIO(png_bytes))
-                            )
-                        else:
-                            raise
-                else:
-                    pil_object = preview_utils.resample_sync(
-                        Image.open(BytesIO(png_bytes))
-                    )
+                pil_object = self._with_fallback(
+                    lambda: preview_utils.resample(Image.open(BytesIO(png_bytes))),
+                    lambda: preview_utils.resample_sync(Image.open(BytesIO(png_bytes))),
+                )
                 cache._save_image(
                     realpath,
                     "svg",
@@ -568,11 +548,6 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         cache_source: CacheSource | None = None,
         magick: bool = False,
     ) -> None:
-        """Show image preview. Runs in a thread.
-
-        Raises:
-            ValueError: If image loading fails for non-fds_to_keep reasons.
-        """
         if utils.check_cancel() or self._current_file_path is None:
             return
         if title:
@@ -590,18 +565,10 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             pil_object = cache._load_image(realpath, cache_type, stat_res, sig)
             error = "Cannot render image with ImageMagick."
             if pil_object is None and not magick:
-                if self.app.MULTIPROCESSING_PROCESS_ALLOWED:
-                    try:
-                        pil_object = preview_utils.resample_file(self._current_file_path)
-                    except ValueError as exc:
-                        if utils.multiprocessing_process_error_checker(self.app, exc):
-                            pil_object = preview_utils.resample_file_sync(
-                                self._current_file_path
-                            )
-                        else:
-                            raise
-                else:
-                    pil_object = preview_utils.resample_file_sync(self._current_file_path)
+                pil_object = self._with_fallback(
+                    lambda p=self._current_file_path: preview_utils.resample_file(p),
+                    lambda p=self._current_file_path: preview_utils.resample_file_sync(p),
+                )
                 if pil_object is None:
                     return
                 cache._save_image(realpath, cache_type, stat_res, pil_object, sig)
@@ -991,42 +958,20 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             else:
                 content = None  # for now
                 file_extension = path.splitext(file_path)[1]
-                mime_result = preview_utils.get_mime_type(file_path, mtime)
-                self.log(mime_result)
-                if mime_result is None:
-                    self.log(f"Could not get MIME type for {file_path}")
-                    self.update_ui(
-                        file_path=file_path,
-                        file_type="file",
-                        content=self._preview_texts["error"],
-                    )
-                    return
-                utils.check_cancel()
-                file_type = preview_utils.match_mime_to_preview_type(
-                    mime_result.mime_type, file_extension
-                )
-                if file_type is None:
-                    self.log("Could not match MIME type to preview type")
-                    self.update_ui(
-                        file_path=file_path,
-                        file_type="file",
-                        mime_type=mime_result,
-                        content=self._preview_texts["error"],
-                    )
-                    return
-                if file_type == "remime":
-                    mime_result = preview_utils.get_mime_type(
-                        file_path, mtime, ("basic", "puremagic")
-                    )
+
+                def get_mime_and_type(
+                    mime_result: preview_utils.MimeResult | None,
+                ) -> tuple[preview_utils.MimeResult, str]:
+                    self.log(mime_result)
                     if mime_result is None:
-                        self.log("Could not get MIME type for remime")
+                        self.log(f"Could not get MIME type for {file_path}")
                         self.update_ui(
                             file_path=file_path,
                             file_type="file",
                             content=self._preview_texts["error"],
-                            mime_type=mime_result,
                         )
-                        return
+                        raise utils.ExitNow()
+                    utils.check_cancel()
                     file_type = preview_utils.match_mime_to_preview_type(
                         mime_result.mime_type, file_extension
                     )
@@ -1038,7 +983,18 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                             mime_type=mime_result,
                             content=self._preview_texts["error"],
                         )
-                        return
+                        raise utils.ExitNow()
+                    return mime_result, file_type
+
+                mime_result, file_type = get_mime_and_type(
+                    preview_utils.get_mime_type(file_path, mtime)
+                )
+                if file_type == "remime":
+                    mime_result, file_type = get_mime_and_type(
+                        preview_utils.get_mime_type(
+                            file_path, mtime, ("basic", "puremagic")
+                        )
+                    )
                 self.log(f"Previewing as {file_type} (MIME: {mime_result.mime_type})")
 
                 if file_type == "archive":

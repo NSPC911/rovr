@@ -797,41 +797,23 @@ class ProcessContainer(Actionable, VerticalScroll):
         password: bytes | None = None
         password_res: str | UnusedParameter | None = UNUSED
         while archive is None:
-            if password_res is None:
+            if not password_res:
                 bar.panic(notify={"title": "", "message": "No password provided."})
                 return
             if isinstance(password_res, str):
                 password = password_res.encode()
             try:
                 archive = Archive.open_archive(archive_path, "r", pwd=password)
-            except ValueError as e:
-                # check error is due to password
-                if "password required" in str(e).lower():
-                    password_res = self.push_screen(
-                        screens.ModalInput(
-                            border_title="Enter password for archive",
-                            border_subtitle="Escape to cancel",
-                        )
-                    )
-                else:
-                    bar.panic(
-                        notify={
-                            "title": "Archive Error",
-                            "message": f"Failed to open archive {archive_path} due to {e!r}",
-                        },
-                        bar_text=f"{type(e).__name__} found when opening archive",
-                        exceptions=(archive_path, e),
-                    )
-                    return
-            except KeyError as e:
-                if "invalid password" in str(e).lower():
+            except (KeyError, ValueError) as e:
+                message = str(e).lower()
+                if "password required" in message or "invalid password" in message:
                     password_res = self.push_screen(
                         screens.ModalInput(
                             border_title="Enter password for archive",
                             border_subtitle="Escape to cancel",
                             initial_value=password.decode() if password else "",
-                            allow_initial=False,
-                        ),
+                            allow_initial=not password,
+                        )
                     )
                 else:
                     bar.panic(

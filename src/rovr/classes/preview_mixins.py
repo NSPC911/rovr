@@ -286,7 +286,7 @@ class PDFMixin:
 
         current_image = self.pdf.images[self.pdf.current_page]
 
-        if image_widget := self.get_child(".image_preview"):
+        if image_widget := self.query_one_optional(".image_preview"):
             utils.check_cancel()
             self.call_from_thread(setattr, image_widget, "image", current_image)
         else:
@@ -493,8 +493,7 @@ class BatMixin:
                 request_page,
             )
             source.set_page(0, first_page)
-            existing_preview = self.get_child(WindowedTextPreview)
-            if isinstance(existing_preview, WindowedTextPreview):
+            if existing_preview := self.query_one_optional(WindowedTextPreview):
                 text_preview = existing_preview
                 self.call_from_thread(
                     text_preview.update_preview,

@@ -24,7 +24,6 @@ from textual.app import ComposeResult
 from textual.containers import Container
 from textual.content import Content
 from textual.css.query import NoMatches
-from textual.dom import DOMNode
 from textual.geometry import Region
 from textual.timer import Timer
 from textual.widget import Widget
@@ -183,21 +182,6 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         self.LOADER_WIDGET = LoadingPreview()
         return self.LOADER_WIDGET
 
-    def get_child(self, selector: str | type[DOMNode]) -> DOMNode | None:
-        """
-        Check for whether this element contains this selector and return the element if it does.
-        Args:
-            selector(str): the selector to test
-
-        Returns:
-            DOMNode: the element if it exists
-            None: if it doesn't exist
-        """
-        try:
-            return self.query_one(selector)
-        except NoMatches:
-            return None
-
     def set_border(self, title: Literal["title", "subtitle"], to: str) -> None:
         """Set the border title or subtitle of this widget.
 
@@ -273,7 +257,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         self._file_type = "none"
         self._mime_type = None
 
-        if not (static := self.get_child(".special")):
+        if not (static := self.query_one_optional(".special")):
             async with self.batch():
                 await self.remove_children()
                 await self.mount(static := Static("", classes="special", markup=False))
@@ -343,7 +327,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         )
         img = cache._load_image(realpath, "font", stat_res, sig)
         if img is not None:
-            if image_widget := self.get_child(".image_preview"):
+            if image_widget := self.query_one_optional(".image_preview"):
                 self.call_from_thread(setattr, image_widget, "image", img)
             else:
                 self.call_from_thread(self.remove_children)
@@ -413,7 +397,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         utils.check_cancel()
 
         try:
-            if image_widget := self.get_child(".image_preview"):
+            if image_widget := self.query_one_optional(".image_preview"):
                 self.call_from_thread(setattr, image_widget, "image", img)
             else:
                 self.call_from_thread(self.remove_children)
@@ -514,7 +498,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
 
             utils.check_cancel()
 
-            if image_widget := self.get_child(".image_preview"):
+            if image_widget := self.query_one_optional(".image_preview"):
                 self.call_from_thread(setattr, image_widget, "image", pil_object)
             else:
                 self.call_from_thread(self.remove_children)
@@ -655,7 +639,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 )
                 return
 
-        if image_widget := self.get_child(".image_preview"):
+        if image_widget := self.query_one_optional(".image_preview"):
             utils.check_cancel()
             self.call_from_thread(setattr, image_widget, "image", pil_object)
         else:
@@ -734,7 +718,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         language: str = guess_language(sample, path=self._current_file_path) or "text"
         utils.check_cancel()
 
-        if text_preview := self.get_child(WindowedTextPreview):
+        if text_preview := self.query_one_optional(WindowedTextPreview):
             self.call_from_thread(
                 text_preview.update_preview,
                 lines,
@@ -766,7 +750,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
 
         self.set_border("title", titles.folder)
 
-        if not (this_list := self.get_child("FileList")):
+        if not (this_list := self.query_one_optional("FileList")):
             self.call_from_thread(self.remove_children)
 
             utils.check_cancel()
@@ -851,7 +835,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         utils.check_cancel()
         self.set_border("title", titles.archive)
 
-        if not (file_list := self.get_child("FileList")):
+        if not (file_list := self.query_one_optional("FileList")):
             self.call_from_thread(self.remove_children)
 
             utils.check_cancel()
@@ -1399,7 +1383,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
 
     def show_custom_text_preview(self, output: Text) -> None:
         lines = list(output.split("\n", allow_blank=True))
-        if text_preview := self.get_child(WindowedTextPreview):
+        if text_preview := self.query_one_optional(WindowedTextPreview):
             self.call_from_thread(
                 text_preview.update_preview, lines, language=None, line_numbers=False
             )
@@ -1449,7 +1433,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
 
         display_content = display_content.strip()
         content = display_content if mime else Content(display_content)
-        if static_widget := self.get_child(Static):
+        if static_widget := self.query_one_optional(Static):
             self.call_from_thread(static_widget.update, content)
             self.call_from_thread(static_widget.set_classes, "special")
         else:
@@ -1484,7 +1468,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         """Trigger resize update from a thread."""
         context_token = self.preview_token.set(self._active_preview_token)
         try:
-            if self.get_child(WindowedTextPreview):
+            if self.query_one_optional(WindowedTextPreview):
                 return
             if self.border_title in (
                 titles.file,
@@ -1602,7 +1586,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                 VIDEO_CACHE_SIGNATURE,
                 extra=position,
             )
-        if widget := self.get_child(".image_preview"):
+        if widget := self.query_one_optional(".image_preview"):
             self.call_from_thread(setattr, widget, "image", image)
         else:
             self.call_from_thread(self.remove_children)

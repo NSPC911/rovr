@@ -6,7 +6,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, wait
 from functools import lru_cache
 from os import path
 from os import stat as os_stat
-from typing import Literal, NamedTuple, TypeAlias
+from typing import Any, Literal, NamedTuple, TypeAlias
 
 from PIL import Image
 from PIL.Image import Image as PILImage
@@ -38,15 +38,18 @@ else:
     Connection: TypeAlias = multiprocessing.connection.Connection  # ty: ignore
 
 
-def _await_resample_process(
+def _await_process(
     proc: multiprocessing.Process,
     parent_conn: Connection,
-) -> tuple[bytes, str, tuple[int, int]] | None:
-    """Wait for a resample subprocess, checking for worker cancellation.
+) -> Any | None:
+    """Wait for a subprocess, checking for worker cancellation
+
+    Args:
+        proc: The subprocess to wait for
+        parent_conn: The parent end of the pipe to receive results from the subprocess
 
     Returns:
-        Raw image data tuple, or None if cancelled/failed.
-    """
+        The result from the subprocess, or None if cancelled or an error occurred"""
     try:
         while proc.is_alive():
             if should_cancel():
@@ -167,7 +170,7 @@ def resample(image: Image.Image) -> Image.Image:
     start_process(proc)
     child_conn.close()
 
-    result = _await_resample_process(proc, parent_conn)
+    result: tuple[bytes, str, tuple[int, int]] | None = _await_process(proc, parent_conn)
     if result is None:
         return image
     data, mode, size = result
@@ -191,7 +194,7 @@ def resample_file(file_path: str) -> Image.Image | None:
     start_process(proc)
     child_conn.close()
 
-    result = _await_resample_process(proc, parent_conn)
+    result: tuple[bytes, str, tuple[int, int]] | None = _await_process(proc, parent_conn)
     if result is None:
         return None
     data, mode, size = result
@@ -207,27 +210,7 @@ def load_svg(file_path: str) -> bytes | None:
     start_process(proc)
     child_conn.close()
 
-    # wait for it to complete
-    while proc.is_alive():
-        if should_cancel():
-            proc.kill()
-            proc.join()
-            return b"cancelled"
-        if parent_conn.poll(0.2):
-            result = parent_conn.recv()
-            proc.join()
-            if isinstance(result, Exception):
-                if proc.is_alive():
-                    proc.kill()
-                proc.join()
-            return result
-    proc.join()
-    if parent_conn.poll(0):
-        result = parent_conn.recv()
-        if isinstance(result, Exception):
-            raise result
-        return result
-    return None
+    return _await_process(proc, parent_conn)
 
 
 def load_svg_sync(file_path: str) -> bytes | None:

@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import Any, cast
 
 import pytest
 from textual import events, on
@@ -10,6 +11,7 @@ from rovr.components.search_container import SearchInput
 from rovr.functions.cwd import chdir, getcwd
 from rovr.header.tabs import TablineTab
 from rovr.navigation_widgets import BackButton
+from rovr.variables.constants import config
 
 from .conftest import iter_until, workers_finished
 
@@ -83,6 +85,37 @@ async def test_nav(tmp_path: Path) -> None:
         await iter_until(
             pilot, lambda: app.file_list.get_option_at_index(0).dir_entry.is_dir()
         )
+
+
+async def test_bypass_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    nested = tmp_path / "second" / "nested"
+    nested.mkdir(parents=True)
+    (nested / "file.txt").touch()
+    (tmp_path / "first").mkdir()
+    (nested.parent / ".hidden").touch()
+    monkeypatch.setitem(
+        cast(dict[str, Any], config["interface"]), "show_hidden_files", False
+    )
+    monkeypatch.setattr(
+        "rovr.functions.path.is_hidden_file", lambda entry: entry.name == ".hidden"
+    )
+
+    app = Application(startup_path=str(nested))
+    async with app.run_test(size=(143, 37)) as pilot:
+        await iter_until(pilot, lambda: app.file_list.highlighted_option is not None)
+        app.file_list.action_bypass_down_tree()
+        assert Path.cwd() == nested
+        app.file_list.action_bypass_up_tree()
+        await iter_until(
+            pilot,
+            lambda: (
+                app.file_list.highlighted_option is not None
+                and app.file_list.highlighted_option.dir_entry.name == "second"
+            ),
+        )
+        assert Path.cwd() == tmp_path
+        app.file_list.action_bypass_down_tree()
+        assert Path.cwd() == nested
 
 
 @pytest.mark.asyncio

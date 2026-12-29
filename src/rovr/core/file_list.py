@@ -945,64 +945,51 @@ class FileList(
             self.app.query_one("UpButton").on_button_pressed()
 
     def action_bypass_up_tree(self) -> None:
-        if not self.select_mode:
-            # get parent directory, go up until theres a folder with more than one item
-            to_dir = path.dirname(getcwd())
-            prev_to_dir = getcwd()
-            try:
-                for _ in range(
-                    1000
-                ):  # hardcoded limitation, I don't want it to remain stuck
-                    folders, files = path_utils.sync_get_cwd_object(
-                        self,
-                        to_dir,
-                        config["interface"]["show_hidden_files"],
-                        sort_by=None,
-                    )
-                    if len(files) != 0 or len(folders) != 1:
-                        break
-                    only_entry = path.join(to_dir, folders[0]["name"])
-                    if not path.isdir(only_entry):
-                        break
-                    if to_dir == "" or to_dir == path.dirname(to_dir):
-                        break
-                    prev_to_dir = to_dir
-                    to_dir = path.dirname(to_dir)
-                self.app.cd(
-                    to_dir, focus_on=path.basename(prev_to_dir), clear_search=True
-                )
-            except PermissionError:
-                # assume that the user has no permission to go up, so just stay in the current directory
-                self.app.cd(prev_to_dir, clear_search=True)
+        self._bypass_helper("up")
 
     def action_bypass_down_tree(self) -> None:
-        if not self.select_mode:
-            highlighted_option = self.highlighted_option
-            if highlighted_option is not None:
-                if highlighted_option.dir_entry.is_file():
-                    return
-                to_dir = highlighted_option.dir_entry.path
-                prev_to_dir = getcwd()
-                try:
-                    for _ in range(
-                        1000
-                    ):  # hardcoded limitation, I don't want it to remain stuck
-                        folders, files = path_utils.sync_get_cwd_object(
-                            self,
-                            to_dir,
-                            config["interface"]["show_hidden_files"],
-                            sort_by=None,
-                        )
-                        if len(files) != 0 or len(folders) != 1:
-                            break
-                        next_path = folders[0]["dir_entry"].path
-                        if not path.isdir(next_path):
-                            break
-                        prev_to_dir = to_dir
-                        to_dir = next_path
-                    self.app.cd(to_dir, clear_search=True)
-                except PermissionError:
-                    self.app.cd(prev_to_dir, clear_search=True)
+        self._bypass_helper("down")
+
+    def _bypass_helper(self, direction: Literal["up", "down"]) -> None:
+        if self.select_mode:
+            return
+        previous = getcwd()
+        if direction == "up":
+            target = path.dirname(previous)
+        else:
+            option = self.highlighted_option
+            if (
+                not isinstance(option, FileListSelectionWidget)
+                or not option.dir_entry.is_dir()
+            ):
+                return
+            target = option.dir_entry.path
+
+        show_hidden = config["interface"]["show_hidden_files"]
+        try:
+            for _ in range(1000):
+                if direction == "up" and target == path.dirname(target):
+                    break
+                with scandir(target) as entries:
+                    visible = (
+                        entry
+                        for entry in entries
+                        if show_hidden or not path_utils.is_hidden_file(entry)
+                    )
+                    child = next(visible, None)
+                    if (
+                        child is None
+                        or not child.is_dir(follow_symlinks=False)
+                        or next(visible, None) is not None
+                    ):
+                        break
+                previous = target
+                target = path.dirname(target) if direction == "up" else child.path
+        except PermissionError:
+            self.app.cd(previous, clear_search=True)
+            return
+        focus_on = path.basename(previous) if direction == "up" else None
+        self.app.cd(target, focus_on=focus_on, clear_search=True)
 
     # Unlike for Up/Down/HistBack/HistForward, there is nothing beneficial
     # if you spam the keybind for them, so I don't need to worry about

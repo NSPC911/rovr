@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import os
 import platform
-import shutil
 import subprocess
 import tempfile
+from fnmatch import fnmatch
 from io import BytesIO
-from subprocess import PIPE, Popen, TimeoutExpired
+from subprocess import PIPE, Popen, TimeoutExpired, run
 
 from PIL import Image
 from PIL.Image import Image as PILImage
@@ -110,7 +110,7 @@ def _load_images_from_folder(
     """
     images: list[PILImage] = []
     for filename in sorted(os.listdir(output_folder)):
-        if filename.startswith(output_prefix) and filename.endswith(f".{extension}"):
+        if fnmatch(filename, f"{output_prefix}-*.{extension}"):
             with Image.open(os.path.join(output_folder, filename)) as img:
                 img.load()
                 images.append(img)
@@ -131,31 +131,26 @@ def get_pdf_info(
 
     Raises:
         ValueError: Page count cannot be determined from output.
-        TimeoutExpired: If the pdfinfo command takes too long to execute.
     """
     command = [_get_command_path("pdfinfo", poppler_path), pdf_path]
 
-    proc = Popen(
+    proc = run(
         command,
         env=_get_env(poppler_path),
-        stdout=PIPE,
-        stderr=PIPE,
+        capture_output=True,
+        encoding="utf-8",
+        errors="ignore",
+        timeout=5,
         startupinfo=_get_startupinfo(),
     )
-    try:
-        out, err = proc.communicate(timeout=5)
-    except TimeoutExpired:
-        proc.kill()
-        proc.communicate()
-        raise
 
     if proc.returncode != 0:
         raise ValueError(
-            f"pdfinfo failed with error code {proc.returncode}.\n{err.decode('utf8', 'ignore')}"
+            f"pdfinfo failed with error code {proc.returncode}.\n{proc.stderr}"
         )
 
     result: dict[str, str | int] = {}
-    for field in out.decode("utf8", "ignore").split("\n"):
+    for field in proc.stdout.split("\n"):
         split_field = field.split(":")
         key = split_field[0]
         value = ":".join(split_field[1:])
@@ -165,7 +160,7 @@ def get_pdf_info(
             )
 
     if "Pages" not in result:
-        raise ValueError(f"Unable to get page count.\n{err.decode('utf8', 'ignore')}")
+        raise ValueError(f"Unable to get page count.\n{proc.stderr}")
 
     return result
 
@@ -204,19 +199,9 @@ def get_pdf_images(
 
     env = _get_env(poppler_path)
     startupinfo = _get_startupinfo()
+    render = _render_with_pdftocairo if use_pdftocairo else _render_with_pdftoppm
 
-    if use_pdftocairo:
-        return _render_with_pdftocairo(
-            pdf_path=pdf_path,
-            first_page=first_page,
-            last_page=last_page,
-            page_count=page_count,
-            poppler_path=poppler_path,
-            thread_count=thread_count,
-            env=env,
-            startupinfo=startupinfo,
-        )
-    return _render_with_pdftoppm(
+    return render(
         pdf_path=pdf_path,
         first_page=first_page,
         last_page=last_page,
@@ -261,9 +246,9 @@ def _render_with_pdftoppm(
     if page_count is None or thread_count <= 1:
         # Single process: render all requested pages at once
         args = [command_base, "-r", "200"]
-        args.extend(["-f", str(first_page)])
+        args.extend(("-f", str(first_page)))
         if last_page is not None:
-            args.extend(["-l", str(last_page)])
+            args.extend(("-l", str(last_page)))
         args.append(pdf_path)
 
         try:
@@ -285,8 +270,7 @@ def _render_with_pdftoppm(
         chunk_last = current_page + chunk - 1
 
         args = [command_base, "-r", "200"]
-        args.extend(["-f", str(current_page)])
-        args.extend(["-l", str(chunk_last)])
+        args.extend(["-f", str(current_page), "-l", str(chunk_last)])
         args.append(pdf_path)
 
         processes.append(
@@ -347,16 +331,15 @@ def _render_with_pdftocairo(
         TimeoutExpired: If any pdftocairo command takes too long to execute
     """
     command_base = _get_command_path("pdftocairo", poppler_path)
-    output_folder = tempfile.mkdtemp()
 
-    try:
+    with tempfile.TemporaryDirectory() as output_folder:
         if page_count is None or thread_count <= 1:
             prefix = "page"
             args = [command_base, "-png", "-r", "200"]
-            args.extend(["-f", str(first_page)])
+            args.extend(("-f", str(first_page)))
             if last_page is not None:
-                args.extend(["-l", str(last_page)])
-            args.extend([pdf_path, os.path.join(output_folder, prefix)])
+                args.extend(("-l", str(last_page)))
+            args.extend((pdf_path, os.path.join(output_folder, prefix)))
 
             proc = Popen(args, env=env, stdout=PIPE, stderr=PIPE, startupinfo=startupinfo)
             try:
@@ -378,8 +361,7 @@ def _render_with_pdftocairo(
             prefix = f"chunk{i}"
 
             args = [command_base, "-png", "-r", "200"]
-            args.extend(["-f", str(current_page)])
-            args.extend(["-l", str(chunk_last)])
+            args.extend(["-f", str(current_page), "-l", str(chunk_last)])
             args.extend([pdf_path, os.path.join(output_folder, prefix)])
 
             processes.append((
@@ -410,5 +392,3 @@ def _render_with_pdftocairo(
             raise saved_exception
 
         return images
-    finally:
-        shutil.rmtree(output_folder, ignore_errors=True)

@@ -135,24 +135,6 @@ def get_mounted_drives(platform: str, config: "RovrConfig") -> list[str]:
     return drives
 
 
-def get_mounted_drives_worker(
-    queue: "multiprocessing.Queue[list[str]]", platform: str, config: "RovrConfig"
-) -> None:
-    """
-    Multiprocessing worker that gets mounted drives and puts result in a queue.
-
-    Args:
-        queue: Multiprocessing queue to put the result into
-        platform: System platform ("win32", "darwin", "linux", etc.)
-        config: Application config dict
-    """
-    try:
-        result = get_mounted_drives(platform, config)
-        queue.put(result)
-    except Exception:
-        queue.put([])
-
-
 def watch_mounted_drives(
     connection: ConnType,
     stop: Event,

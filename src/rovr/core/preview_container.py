@@ -1441,8 +1441,7 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             utils.check_cancel()
             static_widget = Static(content, classes="special", markup=False)
             self.call_from_thread(self.mount, static_widget)
-        # not wasting an isinstance on this
-        cast(Static, static_widget).can_focus = True
+        static_widget.can_focus = True
 
     def on_mouse_scroll_up(self, event: events.MouseScrollUp) -> None:
         """Handle mouse scroll up for PDF navigation."""
@@ -1615,121 +1614,101 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             == "pdf"
         )
 
+    def _scrollable(self) -> Widget | None:
+        if wgt := self.query_one_optional(WindowedTextPreview):
+            return wgt
+        if self.border_title == titles.archive and (
+            wgt := self.query_one_optional(FileList)
+        ):
+            return wgt
+        return None
+
+    def _folder(self) -> FileList | None:
+        if self.border_title == titles.folder and (
+            wgt := self.query_one_optional(FileList)
+        ):
+            return wgt
+        return None
+
     def action_up(self) -> None:
         if self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(-1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_up(animate=False)
-        elif self.border_title == titles.archive and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.scroll_up(animate=False)
-        elif self.border_title == titles.folder and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.action_cursor_up()
+        elif wgt := self._scrollable():
+            wgt.scroll_up(animate=False)
+        elif wgt := self._folder():
+            wgt.action_cursor_up()
 
     def action_down(self) -> None:
         if self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_down(animate=False)
-        elif self.border_title == titles.archive and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.scroll_down(animate=False)
-        elif self.border_title == titles.folder and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.action_cursor_down()
+        elif wgt := self._scrollable():
+            wgt.scroll_down(animate=False)
+        elif wgt := self._folder():
+            wgt.action_cursor_down()
 
     def action_left(self) -> None:
         if self._file_type == "video":
-            return self._seek_video(-config["plugins"]["ffmpeg"]["seek_seconds"])
-        if self._is_pdf() and self.pdf.images is not None:
+            self._seek_video(-config["plugins"]["ffmpeg"]["seek_seconds"])
+        elif self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(-1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_left(animate=False)
+        elif wgt := self.query_one_optional(WindowedTextPreview):
+            wgt.scroll_left(animate=False)
 
     def action_right(self) -> None:
         if self._file_type == "video":
-            return self._seek_video(config["plugins"]["ffmpeg"]["seek_seconds"])
-        if self._is_pdf() and self.pdf.images is not None:
+            self._seek_video(config["plugins"]["ffmpeg"]["seek_seconds"])
+        elif self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_right(animate=False)
+        elif wgt := self.query_one_optional(WindowedTextPreview):
+            wgt.scroll_right(animate=False)
 
     def action_page_up(self) -> None:
         if self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(-1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_page_up(animate=False)
-        elif self.border_title == titles.archive and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.scroll_page_up(animate=False)
-        elif self.border_title == titles.folder and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.action_page_up()
+        elif wgt := self._scrollable():
+            wgt.scroll_page_up(animate=False)
+        elif wgt := self._folder():
+            wgt.action_page_up()
 
     def action_page_down(self) -> None:
         if self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_page_down(animate=False)
-        elif self.border_title == titles.archive and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.scroll_page_down(animate=False)
-        elif self.border_title == titles.folder and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.action_page_down()
+        elif wgt := self._scrollable():
+            wgt.scroll_page_down(animate=False)
+        elif wgt := self._folder():
+            wgt.action_page_down()
 
     def action_page_left(self) -> None:
         if self._file_type == "video":
-            return self._seek_video(-config["plugins"]["ffmpeg"]["page_seek_seconds"])
-        if self._is_pdf() and self.pdf.images is not None:
+            self._seek_video(-config["plugins"]["ffmpeg"]["page_seek_seconds"])
+        elif self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(-1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_page_left(animate=False)
+        elif wgt := self.query_one_optional(WindowedTextPreview):
+            wgt.scroll_page_left(animate=False)
 
     def action_page_right(self) -> None:
         if self._file_type == "video":
-            return self._seek_video(config["plugins"]["ffmpeg"]["page_seek_seconds"])
-        if self._is_pdf() and self.pdf.images is not None:
+            self._seek_video(config["plugins"]["ffmpeg"]["page_seek_seconds"])
+        elif self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page_by_diff(1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_page_right(animate=False)
+        elif wgt := self.query_one_optional(WindowedTextPreview):
+            wgt.scroll_page_right(animate=False)
 
     def action_home(self) -> None:
         if self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page(0)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_home(animate=False)
-        elif self.border_title == titles.archive and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.scroll_home(animate=False)
-        elif self.border_title == titles.folder and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.action_home()
+        elif wgt := self._scrollable():
+            wgt.scroll_home(animate=False)
+        elif wgt := self._folder():
+            wgt.action_home()
 
     def action_end(self) -> None:
         if self._is_pdf() and self.pdf.images is not None:
             self.update_current_pdf_page(self.pdf.total_pages - 1)
-        elif text_preview := self.get_child(WindowedTextPreview):
-            text_preview.scroll_end(animate=False)
-        elif self.border_title == titles.archive and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.scroll_end(animate=False)
-        elif self.border_title == titles.folder and (
-            filelist := self.get_child(FileList)
-        ):
-            filelist.action_end()
+        elif wgt := self._scrollable():
+            wgt.scroll_end(animate=False)
+        elif wgt := self._folder():
+            wgt.action_end()
 
     def _sync_mime(
         self, file_path: str, mime_type: preview_utils.MimeResult | None = None

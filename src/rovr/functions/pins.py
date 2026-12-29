@@ -35,6 +35,23 @@ PinsDict = TypedDict(
 )
 
 
+def default_pins() -> PinsDict:
+    return {
+        "$schema": "https://raw.githubusercontent.com/NSPC911/rovr/master/src/rovr/assets/pins_schema.json",
+        "default": [
+            {"name": "Home", "path": "$HOME"},
+            {"name": "Trash", "path": TRASH},
+            {"name": "Downloads", "path": "$DOWNLOADS"},
+            {"name": "Documents", "path": "$DOCUMENTS"},
+            {"name": "Desktop", "path": "$DESKTOP"},
+            {"name": "Pictures", "path": "$PICTURES"},
+            {"name": "Videos", "path": "$VIDEOS"},
+            {"name": "Music", "path": "$MUSIC"},
+        ],
+        "pins": [],
+    }
+
+
 def _migrate_add_trash_pin(pins_dict: dict) -> None:
     """Inject the Trash pin into an existing pins.json exactly once.
 
@@ -78,20 +95,7 @@ def load_pins() -> PinsDict:
     loaded_from_file = False
 
     if not path.exists(PIN_PATH):
-        _pins = {
-            "$schema": "https://raw.githubusercontent.com/NSPC911/rovr/master/src/rovr/assets/pins_schema.json",
-            "default": [
-                {"name": "Home", "path": "$HOME"},
-                {"name": "Trash", "path": TRASH},
-                {"name": "Downloads", "path": "$DOWNLOADS"},
-                {"name": "Documents", "path": "$DOCUMENTS"},
-                {"name": "Desktop", "path": "$DESKTOP"},
-                {"name": "Pictures", "path": "$PICTURES"},
-                {"name": "Videos", "path": "$VIDEOS"},
-                {"name": "Music", "path": "$MUSIC"},
-            ],
-            "pins": [],
-        }
+        _pins = default_pins()
     else:
         try:
             with open(PIN_PATH, "r") as f:
@@ -100,35 +104,13 @@ def load_pins() -> PinsDict:
                 raise ValueError()
             _pins = cast(PinsDict, loaded)
             loaded_from_file = True
-        except (IOError, ValueError, json.JSONDecodeError):
+        except (IOError, ValueError):
             # Reset pins on corrupt or something else happened
-            _pins = {
-                "$schema": "https://raw.githubusercontent.com/NSPC911/rovr/master/src/rovr/assets/pins_schema.json",
-                "default": [
-                    {"name": "Home", "path": "$HOME"},
-                    {"name": "Trash", "path": TRASH},
-                    {"name": "Downloads", "path": "$DOWNLOADS"},
-                    {"name": "Documents", "path": "$DOCUMENTS"},
-                    {"name": "Desktop", "path": "$DESKTOP"},
-                    {"name": "Pictures", "path": "$PICTURES"},
-                    {"name": "Videos", "path": "$VIDEOS"},
-                    {"name": "Music", "path": "$MUSIC"},
-                ],
-                "pins": [],
-            }
+            _pins = default_pins()
 
     # If list died
     if "default" not in _pins or not isinstance(_pins["default"], list):
-        _pins["default"] = [
-            {"name": "Home", "path": "$HOME"},
-            {"name": "Trash", "path": TRASH},
-            {"name": "Downloads", "path": "$DOWNLOADS"},
-            {"name": "Documents", "path": "$DOCUMENTS"},
-            {"name": "Desktop", "path": "$DESKTOP"},
-            {"name": "Pictures", "path": "$PICTURES"},
-            {"name": "Videos", "path": "$VIDEOS"},
-            {"name": "Music", "path": "$MUSIC"},
-        ]
+        _pins["default"] = default_pins()["default"]
     if "pins" not in _pins or not isinstance(_pins["pins"], list):
         _pins["pins"] = []
 

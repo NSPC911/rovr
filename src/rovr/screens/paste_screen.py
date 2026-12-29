@@ -1,14 +1,10 @@
 from typing import Literal
 
-from textual.app import ComposeResult
-from textual.containers import Grid, HorizontalGroup
-from textual.widgets import Button, Label, Switch
+from textual.containers import Grid
 
 from rovr.classes.textual_options import PasteScreenOption
 from rovr.components.special_option_lists import SpecialOptionList
-from rovr.functions.utils import get_shortcut
-
-from .yes_or_no import YesOrNo
+from rovr.screens.yes_or_no import YesOrNo
 
 
 class PasteScreen(YesOrNo):
@@ -27,24 +23,7 @@ class PasteScreen(YesOrNo):
         self.paths = paths
         self.options = [PasteScreenOption(path, type_of_selection) for path in paths]
 
-    def compose(self) -> ComposeResult:
-        yes_bind = get_shortcut("yes_or_no", "yes")
-        no_bind = get_shortcut("yes_or_no", "no")
-        dont_ask_bind = get_shortcut("yes_or_no", "dont_ask_again")
-        with Grid(id="dialog", classes="paste"):
-            yield Label(self.message, classes="question")
-            yield SpecialOptionList(*self.options)
-            yield Button(
-                f"\\[{yes_bind}] Yes",
-                variant="error" if self.destructive else "success",
-                id="yes",
-            )
-            yield Button(
-                f"\\[{no_bind}] No",
-                variant="success" if self.destructive else "error",
-                id="no",
-            )
-            if self.with_toggle:
-                with HorizontalGroup(id="dontAskAgain"):
-                    yield Switch()
-                    yield Label(f"\\[{dont_ask_bind}] Don't ask again")
+    async def on_mount(self) -> None:
+        await self.query_one("#dialog", Grid).mount(
+            SpecialOptionList(*self.options), after=0
+        )

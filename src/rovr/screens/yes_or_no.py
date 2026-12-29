@@ -70,7 +70,7 @@ class YesOrNo(Actionable, ModalScreen):
                     yield Switch()
                     yield Label(f"\\[{dont_ask_bind}] Don't ask again")
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self.query_one("#dialog").classes = "with_toggle" if self.with_toggle else ""
         self.query_one("#dialog").border_title = self.border_title
         self.query_one("#dialog").border_subtitle = self.border_subtitle

@@ -377,3 +377,8 @@ image_rendering = "optimize_quality"
 [plugins.magick]
 enabled = true
 executable = "magick"
+
+[plugins.7zip]
+enabled = true
+executable = "7z"
+threads = 4

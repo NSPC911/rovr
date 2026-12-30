@@ -243,3 +243,9 @@ desc = "Sort order"
 
 [button]
 "enter" = "press"
+
+[slider]
+h = "move(-1)"
+l = "move(1)"
+"$" = "last"
+"0" = "first"

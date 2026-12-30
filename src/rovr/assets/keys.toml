@@ -257,4 +257,12 @@ desc = "Sort order"
 "shift+tab" = "cycle_mode"
 
 [button]
-"enter" = "press"
+enter = "press"
+
+[slider]
+left = "move(-1)"
+right = "move(-1)"
+h = "move(-1)"
+l = "move(1)"
+home = "first"
+end = "last"

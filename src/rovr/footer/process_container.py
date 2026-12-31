@@ -769,15 +769,15 @@ class ProcessContainer(Actionable, VerticalScroll):
         bar.ok()
 
     @work(thread=True)
-    def extract_archive(self, archive_path: str, destination_path: str) -> None:
-        """
-        Extracts a zip archive to a destination.
-
-        Args:
-            archive_path (str): Path to the zip archive.
-            destination_path (str): Path to the destination folder.
-        """
-        from multiarchive._archive import Archive, BadArchiveError
+    def extract_archive(
+        self,
+        archive_path: str,
+        destination_path: str,
+        allow_links: bool = False,
+        allow_absolute: bool = False,
+    ) -> None:
+        """Extract an archive, optionally restoring external links and absolute paths."""  # noqa: DOC501
+        from multiarchive._archive import Archive, ArchiveMemberInfo, BadArchiveError
 
         bar = self.mount_bar("Preparing to extract...", "open")
         destination_path = path.abspath(destination_path)
@@ -826,32 +826,33 @@ class ProcessContainer(Actionable, VerticalScroll):
                     )
                     return
         del password
-        unsaferes: bool | None = None
         ask_conflict = self.get_conflict_resolver()
         permissionres: Literal["try_again", "cancel", "skip"] | None = None
         directory_targets: dict[str, str | None] = {}
 
         # -------------------- bunch of helper functions ----------------------------------------------------------------------
 
-        def confirm_unsafe_member(message: str) -> bool | None:
-            nonlocal unsaferes
-            if unsaferes is not None:
-                return unsaferes
+        def check_link(target: str, link: str) -> None:
+            if not allow_links and (
+                path.isabs(link)
+                or not is_path_in_directory(
+                    destination_path, path.join(path.dirname(target), link)
+                )
+            ):
+                raise ValueError(f"Unsafe archive link: {target} -> {link}")
 
-            res: screens.YesOrNo.ReturnType | None = self.push_screen(
-                screens.YesOrNo(
-                    message=message,
-                    border_subtitle="Escape to cancel",
-                    destructive=True,
-                    with_toggle=True,
-                    allow_cancel=True,
-                ),
-            )
-            if res is None:
-                return None
-            if res["toggle"]:
-                unsaferes = res["value"]
-            return res["value"]
+        def read_link(archive: Archive, member: ArchiveMemberInfo) -> str:
+            if member.link_target is not None:
+                return member.link_target
+            # ZIP and older RAR store the target as file data. Bound the read.
+            source = archive.open(member)
+            if source is None:
+                raise ValueError(f"Missing link target: {member.name}")
+            with source:
+                data = source.read(4097)
+            if len(data) > 4096:
+                raise ValueError(f"Link target too long: {member.name}")
+            return os.fsdecode(data)
 
         def run_with_permission_prompt(func: CallableNone, path_str: str) -> bool:
             nonlocal permissionres
@@ -891,9 +892,13 @@ class ProcessContainer(Actionable, VerticalScroll):
             existing_is_dir = is_real_dir(target)
             if is_dir and existing_is_dir:
                 return target
+            shown = (
+                display_path(target, destination_path)
+                if is_path_in_directory(destination_path, target, False)
+                else target
+            )
             action = ask_conflict(
-                f"{display_path(target, destination_path)} already exists in destination."
-                "\nWhat do you want to do?",
+                f"{shown} already exists in destination.\nWhat do you want to do?",
                 border_subtitle=f"Extracting to {destination_path}",
                 allow_overwrite=is_dir == existing_is_dir,
             )
@@ -903,31 +908,23 @@ class ProcessContainer(Actionable, VerticalScroll):
                 return None
             if action == "rename":
                 return helper_rename(target)
-            if run_with_permission_prompt(lambda: os.unlink(target), target):
-                return target
-            return None
+            return target
 
-        def check_remap(original: str, target: str) -> None:
-            if target != original and not is_path_in_directory(destination_path, target):
-                raise ValueError(
-                    f"Remapped path {target!r} escapes the destination directory"
-                )
-
-        def resolve_directory(directory: str) -> str | None:
-            relative = path.relpath(directory, destination_path)
+        def resolve_directory(directory: str, root: str) -> str | None:
+            relative = path.relpath(directory, root)
             if relative == path.curdir:
-                return destination_path
+                return root
 
-            original = target = destination_path
+            original = target = root
             for part in relative.split(path.sep):
                 original = path.join(original, part)
                 key = path.normcase(original)
                 if key not in directory_targets:
                     candidate = path.join(target, part)
-                    check_remap(original, candidate)
                     resolved = resolve_conflict(candidate, is_dir=True)
                     if resolved is not None:
-                        check_remap(original, resolved)
+                        if is_link(resolved):
+                            raise ValueError(f"Cannot extract through link: {resolved}")
                         if not run_with_permission_prompt(
                             partial(os.makedirs, resolved, exist_ok=True), resolved
                         ):
@@ -936,7 +933,8 @@ class ProcessContainer(Actionable, VerticalScroll):
                 resolved = directory_targets[key]
                 if resolved is None:
                     return None
-                check_remap(original, resolved)
+                if not is_real_dir(resolved):
+                    raise ValueError(f"Unsafe extraction directory: {resolved}")
                 target = resolved
             return target
 
@@ -953,78 +951,64 @@ class ProcessContainer(Actionable, VerticalScroll):
                 for member in members:
                     item = member.name
                     bar.set_text(item)
-                    normalised = path.normpath(item)
-                    original = path.abspath(path.join(destination_path, normalised))
-                    inside = is_path_in_directory(destination_path, original, False)
-                    reason = ""
-                    if path.isabs(normalised):
-                        reason = "is an absolute path"
-                    elif not inside:
-                        reason = "escapes the destination directory (via relative path)"
-                    elif not is_path_in_directory(destination_path, original):
-                        reason = "escapes the destination directory (via symlink)"
-                    if reason:
-                        ok = confirm_unsafe_member(
-                            f"{item!r} {reason}"
-                            "\nExtracting it may cause unintended consequences."
-                            "\nDo you want to extract this?"
-                        )
-                        if ok is None:
-                            bar.panic(
-                                bar_text="Rejected extracting unsafe archive member",
-                                exceptions=(item, ValueError(f"{item!r} {reason}")),
-                                action="extract",
-                            )
-                            return
-                        if not ok:
-                            bar.advance(member.uncompressed_size)
-                            continue
-
-                    if inside and member.is_dir:
-                        resolve_directory(original)
+                    name = PurePath(item)
+                    root = (
+                        name.anchor
+                        if allow_absolute and name.is_absolute()
+                        else destination_path
+                    )
+                    relative = name.relative_to(name.anchor) if name.anchor else name
+                    original = path.abspath(path.join(root, relative))
+                    if not is_path_in_directory(root, original, False):
+                        raise ValueError(f"Archive path escapes the destination: {item}")
+                    if member.is_dir:
+                        resolve_directory(original, root)
                         bar.advance(member.uncompressed_size)
                         continue
 
-                    candidate = original
-                    if inside and path.normcase(original) != path.normcase(
-                        destination_path
-                    ):
-                        parent = resolve_directory(path.dirname(original))
-                        if parent is None:
-                            bar.advance(member.uncompressed_size)
-                            continue
-                        candidate = path.join(parent, path.basename(original))
-                        check_remap(original, candidate)
-
-                    final_path = resolve_conflict(candidate, member.is_dir)
+                    if path.normcase(original) == path.normcase(root):
+                        raise ValueError(f"Invalid archive path: {item}")
+                    parent = resolve_directory(path.dirname(original), root)
+                    if parent is None:
+                        bar.advance(member.uncompressed_size)
+                        continue
+                    final_path = resolve_conflict(
+                        path.join(parent, path.basename(original)), False
+                    )
                     if final_path is None:
                         bar.advance(member.uncompressed_size)
                         continue
-                    if inside:
-                        check_remap(original, final_path)
                     extracted_bytes = 0
+
+                    if member.kind == "junction":
+                        raise ValueError(f"Cannot extract junction: {item}")
 
                     def extract_member(target_path: str) -> None:
                         nonlocal extracted_bytes
-                        if member.is_dir:
-                            os.makedirs(target_path, exist_ok=True)
-                            return
-                        if not inside:
-                            os.makedirs(path.dirname(target_path), exist_ok=True)
-                        source = archive.open(member)
-                        if source:
-                            with source, open(target_path, "wb") as target:
-                                copied = 0
-                                while chunk := source.read(1024 * 1024):
-                                    target.write(chunk)
-                                    copied += len(chunk)
-                                    if copied > extracted_bytes:
-                                        bar.advance(copied - extracted_bytes)
-                                        extracted_bytes = copied
+                        with TemporaryDirectory(dir=path.dirname(target_path)) as temp:
+                            output = path.join(temp, "member")
+                            if member.kind == "symlink":
+                                link = read_link(archive, member)
+                                check_link(target_path, link)
+                                os.symlink(link, output)
+                            else:
+                                source = archive.open(member)
+                                if not source:
+                                    return
+                                with source, open(output, "wb") as target:
+                                    copied = 0
+                                    while chunk := source.read(1024 * 1024):
+                                        target.write(chunk)
+                                        copied += len(chunk)
+                                        if copied > extracted_bytes:
+                                            bar.advance(copied - extracted_bytes)
+                                            extracted_bytes = copied
+                            os.replace(output, target_path)
 
-                    if not run_with_permission_prompt(
+                    run_with_permission_prompt(
                         partial(extract_member, final_path), final_path
-                    ):
+                    )
+                    if extracted_bytes < member.uncompressed_size:
                         bar.advance(member.uncompressed_size - extracted_bytes)
         except (BadArchiveError, OSError, ValueError, zipfile.BadZipFile) as exc:
             bar.panic(

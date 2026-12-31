@@ -1070,6 +1070,21 @@ CommandPalette {
   LoadingIndicator { border-bottom: $border-style $border-focused }
 }
 
+ArchiveExtractionScreen {
+  layout: vertical;
+  ArchiveExtractionOptions {
+    border-top: $border-style $border-blurred;
+    border-right: none !important;
+    border-left: none !important;
+    border-bottom: none !important;
+    width: 1fr;
+    height: auto;
+  }
+  #modalInput_group {
+    max-height: 8;
+  }
+}
+
 ArchiveCreationScreen {
   layout: vertical;
   grid-size: 2 2;

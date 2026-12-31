@@ -19,7 +19,9 @@ class UnzipButton(Button):
     ALLOW_MAXIMIZE = False
 
     def __init__(self) -> None:
-        super().__init__(get_icon("general", "open")[0], classes="option", id="unzip")
+        super().__init__(
+            get_icon("general", "open")[0], classes="option", id="unzip", disabled=True
+        )
         if config["interface"]["tooltips"]:
             self.tooltip = "Extract selected archive"
 
@@ -61,26 +63,24 @@ class UnzipButton(Button):
 
         default_folder_name = archive_name.rsplit(".", 1)[0]
 
-        response = await self.app.push_screen(
-            screens.ModalInput(
-                border_title="Extract Archive",
-                border_subtitle=f"Extract '{archive_name}' to a new folder:",
-                initial_value=default_folder_name,
-                validators=[IsValidFilePath()],
-                is_path=True,
-                is_folder=True,
-            ),
-            wait_for_dismiss=True,
+        screen = screens.ArchiveExtractionScreen(
+            border_title="Extract Archive",
+            border_subtitle=f"Extract '{archive_name}' to a new folder:",
+            initial_value=default_folder_name,
+            validators=[IsValidFilePath()],
+            is_path=True,
+            is_folder=True,
         )
-
+        response: str | None = await self.app.push_screen(screen, wait_for_dismiss=True)
         if not response:
             return
 
-        response = str(response)
-
-        destination_path = normalise(path.join(getcwd(), response))
+        destination_path = normalise(path.join(getcwd(), str(response)))
 
         self.app.query_one("ProcessContainer").extract_archive(
-            archive_path, destination_path
+            archive_path,
+            destination_path,
+            allow_links="allow_links" in screen.options.selected,
+            allow_absolute="allow_absolute" in screen.options.selected,
         )
         self.app.file_list.focus()

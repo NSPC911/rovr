@@ -17,6 +17,10 @@ from rovr.functions.utils import dismiss
 class ModalInputField(Input):
     key_contexts = ("modal_input_field", "inputs")
 
+    def _on_mount(self, event: events.Mount) -> None:
+        self.cursor_blink = False
+        return super()._on_mount(event)
+
 
 class ModalInput(ModalScreen, inherit_bindings=False):
     key_contexts = ("modal_input",)
@@ -31,11 +35,13 @@ class ModalInput(ModalScreen, inherit_bindings=False):
         is_folder: bool = False,
         allow_initial: bool = True,
         show_validation_message: bool = True,
+        password: bool = False,
     ) -> None:
         super().__init__()
         self.border_title = border_title
         self.border_subtitle = border_subtitle
         self.initial_value = initial_value
+        self.password = password
         self.allow_initial = allow_initial
         self.show_validation_message = show_validation_message
         length_checker = Length(minimum=1, failure_description="A value is required.")
@@ -62,6 +68,7 @@ class ModalInput(ModalScreen, inherit_bindings=False):
                 id="input",
                 compact=True,
                 value=self.initial_value,
+                password=self.password,
                 valid_empty=False,
                 validators=self.validators,
                 validate_on=[
@@ -118,7 +125,7 @@ class ModalInput(ModalScreen, inherit_bindings=False):
             )
 
     def on_mount(self) -> None:
-        self.horizontal_group: HorizontalGroup = self.query_one(HorizontalGroup)
+        self.horizontal_group = self.query_one("#modalInput_group")
         inp: Input = self.query_one(Input)
         self.horizontal_group.border_title = self.border_title
         if self.border_subtitle != "":

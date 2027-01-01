@@ -123,19 +123,6 @@ def check_key(event: events.Key, key_list: list[str] | str) -> bool:
     )
 
 
-def is_archive(path_str: str) -> bool:
-    if not os.path.isfile(path_str):
-        return False
-
-    from multiarchive import Archive
-
-    try:
-        with Archive(path_str) as _:
-            return True
-    except Exception:
-        return False
-
-
 def get_shortcut(
     context: str,
     action: str,

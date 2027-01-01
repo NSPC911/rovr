@@ -39,9 +39,8 @@ from rovr.functions import path as path_utils
 from rovr.functions.cwd import getcwd
 from rovr.functions.utils import dump_on_exc, is_being_used, should_cancel
 from rovr.screens.yes_or_no import YesOrNo
-from rovr.variables.constants import config
+from rovr.variables.constants import WIN32, config
 
-WIN32 = sys.platform == "win32"
 P = TypeVar("P")
 type ConflictAction = Literal["overwrite", "rename", "skip", "cancel"]
 

@@ -6,10 +6,11 @@ import os
 import re
 import stat
 import sys
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from functools import lru_cache, partial
 from os import path
-from typing import Any, Callable, Literal, TypedDict, overload
+from tempfile import TemporaryDirectory
+from typing import Any, Callable, Generator, Literal, TypedDict, overload
 
 import oslex
 from rich.console import Console
@@ -23,7 +24,7 @@ from rovr.classes.config import (
     _RovrConfigSettingsOpenersGroupsAdditionalpropertiesItemOneof1If,
 )
 from rovr.classes.type_aliases import Command, RaiseNow, SortByOptions
-from rovr.variables.constants import log_name
+from rovr.variables.constants import WIN32, log_name
 from rovr.variables.maps import CONTROL_PICTURES
 
 from .drive_workers import normalise
@@ -768,3 +769,31 @@ def control(string: str) -> str:
         str: The translated string with control pictures.
     """
     return string.translate(CONTROL_PICTURES)
+
+
+@contextmanager
+def HiddenTemporaryDirectory(parent: str) -> Generator[str]:  # ruff: ignore[invalid-function-name]
+    with TemporaryDirectory(dir=parent, prefix=".rovr-") as temp:
+        with suppress(OSError):
+            if sys.platform == "darwin":
+                os.chflags(temp, os.stat(temp).st_flags | stat.UF_HIDDEN)
+            elif WIN32:
+                import ctypes
+
+                ctypes.windll.kernel32.SetFileAttributesW(
+                    temp, os.stat(temp).st_file_attributes | stat.FILE_ATTRIBUTE_HIDDEN
+                )
+        yield temp
+
+
+def same_stat(stat1: os.stat_result | None, stat2: os.stat_result | None) -> bool:
+    if stat1 is None or stat2 is None:
+        return False
+    return (
+        stat1.st_ino == stat2.st_ino
+        and stat1.st_dev == stat2.st_dev
+        and stat1.st_mode == stat2.st_mode
+        and stat1.st_size == stat2.st_size
+        and stat1.st_mtime_ns == stat2.st_mtime_ns
+        and stat1.st_ctime_ns == stat2.st_ctime_ns
+    )

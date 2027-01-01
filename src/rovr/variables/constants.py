@@ -4,6 +4,7 @@ from datetime import datetime
 from functools import cache
 from os import environ
 from shutil import which
+from sys import platform
 from typing import cast
 
 from textual.binding import Binding
@@ -160,3 +161,6 @@ BAT_PREVIEW_CHUNK_SIZE = config["plugins"]["bat"]["chunk_size"]
 BAT_PREVIEWER_GROUP = "bat-pages"
 RESVG_CACHE_SIGNATURE = (str(config["plugins"]["resvg"]), "resvg-v2")
 VIDEO_CACHE_SIGNATURE = (str(config["plugins"]["ffmpeg"]), "video")
+
+
+WIN32 = platform == "win32"

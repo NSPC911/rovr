@@ -963,7 +963,7 @@ class ProcessContainer(Actionable, VerticalScroll):
         allow_links: bool = False,
         allow_absolute: bool = False,
     ) -> None:
-        """Extract an archive, optionally restoring external links and absolute paths."""  # noqa: DOC501
+        """Extract an archive, optionally restoring external links and absolute paths."""
         bar = self.mount_bar("Preparing to extract...", "open")
         archive_path = path.abspath(archive_path)
         destination_path = path.abspath(destination_path)

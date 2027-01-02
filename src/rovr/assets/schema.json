@@ -16,6 +16,7 @@
         "magick",
         "pdf",
         "archive",
+        "7z",
         "folder",
         "resvg",
         "font",
@@ -569,13 +570,14 @@
             ]
           },
           "default": {
+            "application/(x-)?7z.*": "7z",
             "application/(debian.*-package|redhat-package-manager|rpm|android\\.package-archive)": "archive",
             "application/(iso9660-image|qemu-disk|ms-wim|apple-diskimage)": "archive",
-            "application/(rar|7z.*|tar|xz|bzip.*|lzma|compress|archive|cpio|arj|xar|ms-cab.*)": "archive",
+            "application/(rar|tar|xz|bzip.*|lzma|compress|archive|cpio|arj|xar|ms-cab.*)": "archive",
             "application/(zip|zstd|bzip2|vnd\\.rar)": "archive",
             "application/java-archive": "archive",
             "application/virtualbox-(vhd|vhdx)": "archive",
-            "application/x-(xz|tar|bzip2|xz|rar|rar-compressed|7z-compressed|zstd-compressed-tar)": "archive",
+            "application/x-(xz|tar|bzip2|xz|rar|rar-compressed|zstd-compressed-tar)": "archive",
             "application/(json|javascript|xml|raml\\+yaml)": "text",
             "application/(mbox|ndjson|wine-extension-ini)": "text",
             "application/x-(yaml|script|pem-file|subrip|typescript)": "text",
@@ -604,7 +606,7 @@
           "description": "Define custom previewers for different file types.",
           "additionalProperties": false,
           "patternProperties": {
-            "^(?!archive$|text$|remime$|font$|pdf$|resvg$|folder$|file$|details$|image$|video$).*": {
+            "^(?!archive$|7z$|text$|remime$|font$|pdf$|resvg$|folder$|file$|details$|image$|video$).*": {
               "type": "object",
               "additionalProperties": false,
               "required": ["type", "command"],

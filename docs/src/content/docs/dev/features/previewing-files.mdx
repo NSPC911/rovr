@@ -53,6 +53,15 @@ when a folder is selected, the preview panel will show a list of the files and f
 
 for archive files (like `.zip`, `.tar.gz`, `.rar`), rovr will display a list of the files and folders contained within the archive.
 
+### `7z` with 7-Zip
+
+rovr uses `7z` for `.7z` archives by default. this previewer requires an enabled `[plugins.7zip]` and uses its configured executable. to always use 7-Zip for ZIP files too:
+
+```toml
+[settings.preview_rules]
+"application/zip" = "7z"
+```
+
 ### `pdf` with poppler
 
 ![pdf preview](/rovr/screenshots/preview-pdf.png)

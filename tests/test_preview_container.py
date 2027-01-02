@@ -1,7 +1,9 @@
 import asyncio
 import pickle
 import subprocess
+import zipfile
 from pathlib import Path
+from shutil import which
 from threading import Event
 from typing import Any, cast
 from unittest.mock import Mock, patch
@@ -20,15 +22,79 @@ from rovr.components.text_preview import (
     _decode_text_preview,
 )
 from rovr.core.preview_container import PreviewContainer
+from rovr.functions import sevenzip
 from rovr.functions.cache import _load_text, _save_text
-from rovr.functions.preview_utils import MimeResult
+from rovr.functions.preview_utils import MimeResult, match_mime_to_preview_type
 from rovr.functions.utils import ExitNow
 from rovr.variables.constants import config
+
+from .conftest import iter_until
 
 
 class PreviewTestApp(App[None]):
     def compose(self) -> ComposeResult:
         yield PreviewContainer()
+
+
+@pytest.mark.parametrize("encrypted", [True, False])
+async def test_7z_preview(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, encrypted: bool
+) -> None:
+    executable = which("7zz") or which("7z")
+    if not executable:
+        pytest.skip("7-Zip not installed")
+    monkeypatch.setattr(sevenzip, "is_enabled", True)
+    monkeypatch.setattr(sevenzip, "sze", executable)
+    source = tmp_path / "notes.txt"
+    source.write_text("hello")
+    flags = ["-p", "-mhe=on"] if encrypted else []
+    sevenzip.run_7z(
+        ["a", *flags, "test.7z", source.name],
+        password="secret" if encrypted else None,
+    ).check()
+    source.unlink()
+    app = Application(startup_path=str(tmp_path))
+    async with app.run_test(size=(110, 35)) as pilot:
+        preview = app.query_one(PreviewContainer)
+        await iter_until(pilot, lambda: preview._rendered_preview_key is not None)
+        assert preview._file_type == "7z"
+        assert preview._current_content == (
+            "Archive is password protected" if encrypted else ["notes.txt"]
+        )
+
+
+async def test_forced_7z_preview(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "sample.zip"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("generic.txt", "test")
+
+    monkeypatch.setattr("rovr.functions.cache.preview_loc", str(tmp_path / "cache"))
+    async with PreviewTestApp().run_test() as pilot:
+        preview = pilot.app.query_one(PreviewContainer)
+        assert preview._archive_files(str(source), "archive") == ["generic.txt"]
+        entries = [
+            sevenzip.ArchiveEntry("dir", folder=True),
+            sevenzip.ArchiveEntry("forced.txt"),
+        ]
+        with (
+            patch.dict(config["settings"], preview_rules={"application/zip": "7z"}),
+            patch(
+                "rovr.functions.preview_utils.match_mime_to_preview_type",
+                match_mime_to_preview_type.__wrapped__,
+            ),
+            patch.object(sevenzip, "is_available", return_value=True),
+            patch.object(
+                sevenzip, "list_7z_archive", return_value=(e for e in entries)
+            ) as listing,
+        ):
+            preview.show_preview(str(source), source.stat().st_mtime)
+            await pilot.app.workers.wait_for_complete()
+            assert preview.query_one(".archive-list").options[0].label == "forced.txt"
+            assert preview._archive_files(str(source), "7z") == ["forced.txt"]
+            listing.assert_called_once_with(str(source))
+
+        with patch.object(sevenzip, "is_enabled", False):
+            assert "disabled" in preview._archive_files(str(source), "7z")
 
 
 class WindowedPreviewTestApp(App[None]):

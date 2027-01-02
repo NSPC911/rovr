@@ -23,6 +23,7 @@ _DefaultPreviews = (
     | Literal["magick"]
     | Literal["pdf"]
     | Literal["archive"]
+    | Literal["7z"]
     | Literal["folder"]
     | Literal["resvg"]
     | Literal["font"]
@@ -38,6 +39,8 @@ r"""The values for the '_DefaultPreviews' enum"""
 _DEFAULTPREVIEWS_PDF: Literal["pdf"] = "pdf"
 r"""The values for the '_DefaultPreviews' enum"""
 _DEFAULTPREVIEWS_ARCHIVE: Literal["archive"] = "archive"
+r"""The values for the '_DefaultPreviews' enum"""
+_DEFAULTPREVIEWS_7Z: Literal["7z"] = "7z"
 r"""The values for the '_DefaultPreviews' enum"""
 _DEFAULTPREVIEWS_FOLDER: Literal["folder"] = "folder"
 r"""The values for the '_DefaultPreviews' enum"""
@@ -474,13 +477,14 @@ _ROVR_CONFIG_SETTINGS_PREVIEWERS_TYPE_ON_NONZERO_EXIT_DEFAULT = "details"
 r""" Default value of the field path 'Rovr Config settings previewers Type on_nonzero_exit' """
 
 _ROVR_CONFIG_SETTINGS_PREVIEW_RULES_DEFAULT = {
+    "application/(x-)?7z.*": "7z",
     "application/(debian.*-package|redhat-package-manager|rpm|android\\.package-archive)": "archive",
     "application/(iso9660-image|qemu-disk|ms-wim|apple-diskimage)": "archive",
-    "application/(rar|7z.*|tar|xz|bzip.*|lzma|compress|archive|cpio|arj|xar|ms-cab.*)": "archive",
+    "application/(rar|tar|xz|bzip.*|lzma|compress|archive|cpio|arj|xar|ms-cab.*)": "archive",
     "application/(zip|zstd|bzip2|vnd\\.rar)": "archive",
     "application/java-archive": "archive",
     "application/virtualbox-(vhd|vhdx)": "archive",
-    "application/x-(xz|tar|bzip2|xz|rar|rar-compressed|7z-compressed|zstd-compressed-tar)": "archive",
+    "application/x-(xz|tar|bzip2|xz|rar|rar-compressed|zstd-compressed-tar)": "archive",
     "application/(json|javascript|xml|raml\\+yaml)": "text",
     "application/(mbox|ndjson|wine-extension-ini)": "text",
     "application/x-(yaml|script|pem-file|subrip|typescript)": "text",
@@ -1884,7 +1888,8 @@ class _RovrConfigSettings(TypedDict, total=False):
       application/(iso9660-image|qemu-disk|ms-wim|apple-diskimage): archive
       application/(json|javascript|xml|raml\+yaml): text
       application/(mbox|ndjson|wine-extension-ini): text
-      application/(rar|7z.*|tar|xz|bzip.*|lzma|compress|archive|cpio|arj|xar|ms-cab.*): archive
+      application/(rar|tar|xz|bzip.*|lzma|compress|archive|cpio|arj|xar|ms-cab.*): archive
+      application/(x-)?7z.*: 7z
       application/(x-)?gzip:
         default: archive
         extensions:
@@ -1896,7 +1901,7 @@ class _RovrConfigSettings(TypedDict, total=False):
       application/pdf: pdf
       application/virtualbox-(vhd|vhdx): archive
       application/vnd.openxmlformats-officedocument.wordprocessingml.document: remime
-      application/x-(xz|tar|bzip2|xz|rar|rar-compressed|7z-compressed|zstd-compressed-tar): archive
+      application/x-(xz|tar|bzip2|xz|rar|rar-compressed|zstd-compressed-tar): archive
       application/x-(yaml|script|pem-file|subrip|typescript): text
       application/x-font-.*: font
       font/.*: font

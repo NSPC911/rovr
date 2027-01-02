@@ -44,7 +44,7 @@ from rovr.components.text_preview import (
     _decode_text_preview,
 )
 from rovr.core import FileList
-from rovr.functions import cache, icons, preview_utils, utils
+from rovr.functions import cache, icons, preview_utils, sevenzip, utils
 from rovr.functions import path as path_utils
 from rovr.functions.ansi import ansi_to_rich_text
 from rovr.variables.constants import (
@@ -797,6 +797,44 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         self.set_border("subtitle", "")
         self.call_from_thread(this_list.set_options, options)
 
+    def _archive_files(self, file_path: str, previewer: str) -> list[str] | str:
+        if previewer == "7z" and not sevenzip.is_available():
+            return "7-Zip is disabled or unavailable."
+
+        realpath = path.realpath(file_path)
+        stat_res = os.stat(realpath)
+        sig = ("json", "utf-8")
+        cached = cache.load(realpath, previewer, stat_res, sig, pass_as=list)
+        if cached is not None:
+            return cached
+
+        files = []
+        try:
+            if previewer == "7z":
+                with contextlib.closing(sevenzip.list_7z_archive(file_path)) as entries:
+                    for entry in entries:
+                        utils.check_cancel()
+                        if not entry.folder:
+                            files.append(entry.path)
+            else:
+                from multiarchive import Archive
+
+                with Archive(file_path, mode="r") as archive:
+                    for member in archive.infolist():
+                        utils.check_cancel()
+                        if not member.is_dir:
+                            files.append(member.name)
+        except utils.ExitNow:
+            raise
+        except (OSError, ValueError, RuntimeError, EOFError) as exc:
+            if "password" in str(exc).lower():
+                return "Archive is password protected"
+            return self._preview_texts["error"]
+
+        utils.check_cancel()
+        cache.save(realpath, previewer, stat_res, sig, files)
+        return files
+
     def show_archive_preview(self) -> None:
         """Show archive preview."""
         utils.check_cancel()
@@ -956,7 +994,6 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                         severity="error",
                     )
             else:
-                content = None  # for now
                 file_extension = path.splitext(file_path)[1]
 
                 def get_mime_and_type(
@@ -997,50 +1034,9 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
                     )
                 self.log(f"Previewing as {file_type} (MIME: {mime_result.mime_type})")
 
-                if file_type == "archive":
-                    from multiarchive._archive import Archive, BadArchiveError
-
-                    realpath = path.realpath(file_path)
-                    stat_res = os.stat(realpath)
-                    content: list[str] | None = cache.load(
-                        realpath,
-                        "archive",
-                        stat_res,
-                        ("json", "utf-8"),
-                        pass_as=list,
-                    )
-                    if content is None:
-                        try:
-                            with Archive(file_path, mode="r") as archive:
-                                self.set_border("title", titles.archive)
-                                all_files = []
-                                for member in archive.infolist():
-                                    utils.check_cancel()
-
-                                    if not member.is_dir:
-                                        all_files.append(member.name)
-                            content = all_files
-                            cache.save(
-                                realpath,
-                                "archive",
-                                stat_res,
-                                ("json", "utf-8"),
-                                all_files,
-                            )
-                        except ValueError as exc:
-                            if "password" in str(exc).lower():
-                                content = [" Archive is password protected"]
-                        except (
-                            BadArchiveError,
-                            FileNotFoundError,
-                            EOFError,
-                        ):
-                            content = [self._preview_texts["error"]]
-
                 self.update_ui(
                     file_path,
                     file_type=file_type,
-                    content=content,
                     mime_type=mime_result,
                 )
 
@@ -1086,6 +1082,9 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
         mime_type: preview_utils.MimeResult | None = None,
     ) -> None:
         mtime = path.getmtime(file_path)
+        if file_type in ("archive", "7z"):
+            content = self._archive_files(file_path, file_type)
+            utils.check_cancel()
 
         self._current_file_path = file_path
         self._current_content = content
@@ -1104,9 +1103,12 @@ class PreviewContainer(Actionable, PDFMixin, BatMixin, Container):
             self.show_image_preview(magick=file_type == "magick")
         elif file_type == "video":
             self.show_video_preview(file_path, self._video_position)
-        elif file_type == "archive":
-            self.log("Showing archive preview")
-            self.show_archive_preview()
+        elif file_type in ("archive", "7z"):
+            self.log(f"Showing {file_type} preview")
+            if isinstance(content, str):
+                self.mount_special_messages(mime=False)
+            else:
+                self.show_archive_preview()
         elif file_type == "pdf":
             self.log("Showing pdf preview")
             self.call_from_thread(self.add_class, "pdf")

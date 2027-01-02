@@ -1102,14 +1102,58 @@ ArchiveCreationScreen {
     &:focus-within { border: $border-style $border-focused }
     &.invalid:focus-within { border: $border-style $error-lighten-3 }
   }
-  HorizontalGroup {
-    width: 50vw;
-    OptionList {
-      height: 8;
-    }
-  }
+  HorizontalGroup { width: 50vw }
+  HorizontalGroup OptionList { height: 8 }
   ArchiveCompression:disabled {
     border: $border-style $error !important;
+  }
+}
+
+SevenZipCreationScreen {
+  #modalInput_group, #sevenzip_options, #archive_actions {
+    width: 68 !important;
+    max-width: 100vw !important;
+  }
+  #sevenzip_options {
+    border: $border-style $border-blurred;
+    height: auto;
+    padding: 0 1;
+    scrollbar-size: 1 1;
+    &:focus-within { border: $border-style $border-focused }
+    HorizontalGroup {
+      width: 100%;
+      height: 1;
+      &:focus-within > Label {
+        color: $border-focused;
+        &:first-child { border-right: heavy $border-focused }
+      }
+      & > Label:first-child { border-right: solid $border-blurred }
+    }
+    Label { width: 20 }
+    Select, Input { width: 1fr }
+    SelectCurrent, Input, Checkbox { border: none }
+    Select:disabled { opacity: 60% }
+    SelectOverlay { max-height: 7; height: auto }
+    Checkbox, SelectCurrent { background: transparent }
+    ToggleButton {
+      text-overflow: clip;
+      width: 1fr;
+      &:hover { background-tint: 0% !important }
+      &:focus { background: transparent !important }
+      &.-on > .toggle--button { color: $primary }
+      .toggle--button { background: transparent; color: $foreground }
+    }
+    Slider { margin-right: 2 }
+    #level_value, #block_value {
+      text-align: left;
+      margin: 0 1 0 2;
+      text-style: bold;
+      width: auto;
+    }
+  }
+  #archive_actions {
+    height: 3;
+    Button { width: 1fr; margin: 0 1 }
   }
 }
 

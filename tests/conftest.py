@@ -3,6 +3,7 @@ import os
 import tempfile
 from hashlib import blake2b
 from pathlib import Path
+from shutil import which
 from typing import Callable
 from unittest.mock import patch
 
@@ -84,6 +85,16 @@ _stdin_patch.start()
 
 def get_blake(string: str) -> str:
     return blake2b(string.encode(), digest_size=8).hexdigest()
+
+
+def use_7zip(monkeypatch: pytest.MonkeyPatch, enabled: bool) -> None:
+    from rovr.functions import sevenzip
+
+    monkeypatch.setattr(sevenzip, "is_enabled", enabled)
+    if enabled:
+        if not (executable := which("7zz") or which("7z")):
+            pytest.skip("7-Zip not installed")
+        monkeypatch.setattr(sevenzip, "sze", executable)
 
 
 @pytest.fixture(autouse=True)

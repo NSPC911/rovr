@@ -1,12 +1,13 @@
 import asyncio
 import os
 import subprocess
+import zipfile
 from pathlib import Path
 from shutil import move
 from typing import Any, cast
 
 import pytest
-from textual.widgets import OptionList
+from textual.widgets import Button, OptionList
 
 from rovr.action_buttons import (
     CopyButton,
@@ -26,7 +27,7 @@ from rovr.action_buttons.sort_order import (
 from rovr.app import Application
 from rovr.state_manager import StateManager
 
-from .conftest import iter_until
+from .conftest import iter_until, use_7zip
 
 
 @pytest.mark.asyncio
@@ -375,109 +376,67 @@ def test_bulk_rename_rejects_existing_target_without_changes(tmp_path: Path) -> 
     assert (tmp_path / "existing.txt").read_text() == "existing"
 
 
-@pytest.mark.asyncio
-async def test_zip_button(tmp_path: Path) -> None:
-    from rovr.screens import ArchiveCreationScreen
+@pytest.mark.parametrize("button", [ZipButton, UnzipButton])
+async def test_archive_button_empty_directory(
+    tmp_path: Path, button: type[Button]
+) -> None:
+    app = Application(startup_path=tmp_path.as_posix())
+    async with app.run_test(size=(143, 37)) as pilot:
+        await pilot.pause()
+        screen = app.screen
+        await pilot.click(button)
+        await pilot.pause()
+        assert app.screen is screen
 
+
+@pytest.mark.parametrize("enabled", [False, True])
+@pytest.mark.parametrize("key", ["enter", "escape"])
+async def test_zip_button(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, enabled: bool, key: str
+) -> None:
+    from rovr.screens import ArchiveCreationScreen, SevenZipCreationScreen
+
+    use_7zip(monkeypatch, enabled)
+    expected = SevenZipCreationScreen if enabled else ArchiveCreationScreen
+    (tmp_path / "file").write_bytes(b"content")
+    output = tmp_path / "file.zip"
     app = Application(startup_path=tmp_path.as_posix())
     async with app.run_test(size=(143, 37)) as pilot:
         await pilot.pause()
         await pilot.click(ZipButton)
-        await pilot.pause()
-        assert not isinstance(app.screen, ArchiveCreationScreen)
-
-
-@pytest.mark.asyncio
-async def test_zip_button_modal(tmp_path: Path) -> None:
-    from rovr.screens import ArchiveCreationScreen
-
-    open(tmp_path / "test_file.txt", "w").close()
-    app = Application(startup_path=tmp_path.as_posix())
-    async with app.run_test(size=(143, 37)) as pilot:
-        await pilot.pause()
-        await pilot.click(ZipButton)
-        await iter_until(pilot, lambda: isinstance(app.screen, ArchiveCreationScreen))
-        await pilot.press("escape")
+        await iter_until(pilot, lambda: type(app.screen) is expected)
+        await pilot.press(key)
         await iter_until(pilot, lambda: not isinstance(app.screen, ArchiveCreationScreen))
+        if key == "escape":
+            assert not output.exists()
+            return
+        await iter_until(pilot, output.is_file)
+        with zipfile.ZipFile(output) as archive:
+            assert archive.read("file") == b"content"
 
 
-@pytest.mark.asyncio
-async def test_zip_button_creates_archive(tmp_path: Path) -> None:
-    from rovr.screens import ArchiveCreationScreen
-
-    open(tmp_path / "test_file.txt", "w").close()
-    app = Application(startup_path=tmp_path.as_posix())
-    async with app.run_test(size=(143, 37)) as pilot:
-        await pilot.pause()
-        await pilot.click(ZipButton)
-        await iter_until(pilot, lambda: isinstance(app.screen, ArchiveCreationScreen))
-        assert isinstance(app.screen, ArchiveCreationScreen)
-        await pilot.press("enter")
-        await iter_until(pilot, lambda: not isinstance(app.screen, ArchiveCreationScreen))
-        assert not isinstance(app.screen, ArchiveCreationScreen)
-        assert any(f.endswith(".zip") for f in os.listdir(tmp_path))
-
-
-@pytest.mark.asyncio
-async def test_unzip_button(tmp_path: Path) -> None:
-    from rovr.screens import ModalInput
-
-    app = Application(startup_path=tmp_path.as_posix())
-    async with app.run_test(size=(143, 37)) as pilot:
-        await pilot.pause()
-        await pilot.click(UnzipButton)
-        await pilot.pause()
-        assert not isinstance(app.screen, ModalInput)
-
-
-@pytest.mark.asyncio
-async def test_unzip_button_modal(tmp_path: Path) -> None:
-    import zipfile
-
-    from rovr.screens import ModalInput
+@pytest.mark.parametrize("key", ["enter", "escape"])
+async def test_unzip_button(tmp_path: Path, key: str) -> None:
+    from rovr.screens import ArchiveExtractionScreen
 
     zip_path = tmp_path / "test_archive.zip"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr("dummy.txt", "hello")
     app = Application(startup_path=zip_path.as_posix())
     async with app.run_test(size=(143, 37)) as pilot:
-        await pilot.pause()
-        # only app's worker (which is the background thread) should be running
-        await iter_until(
-            pilot, lambda: not any(worker.node is not app for worker in app.workers)
-        )
         await iter_until(pilot, lambda: not app.query_one(UnzipButton).disabled)
         await pilot.click(UnzipButton)
-        await iter_until(pilot, lambda: isinstance(app.screen, ModalInput))
-        assert isinstance(app.screen, ModalInput)
-        await pilot.press("escape")
-        await iter_until(pilot, lambda: not isinstance(app.screen, ModalInput))
-        assert not isinstance(app.screen, ModalInput)
-
-
-@pytest.mark.asyncio
-async def test_unzip_button_extracts_archive(tmp_path: Path) -> None:
-    import zipfile
-
-    from rovr.screens import ModalInput
-
-    zip_path = tmp_path / "test_archive.zip"
-    with zipfile.ZipFile(zip_path, "w") as zf:
-        zf.writestr("dummy.txt", "hello")
-    app = Application(startup_path=tmp_path.as_posix())
-    async with app.run_test(size=(143, 37)) as pilot:
-        await pilot.pause(0.5)
-        # only app's worker (which is the background thread) should be running
+        await iter_until(pilot, lambda: isinstance(app.screen, ArchiveExtractionScreen))
+        await pilot.press(key)
         await iter_until(
-            pilot, lambda: not any(worker.node is not app for worker in app.workers)
+            pilot, lambda: not isinstance(app.screen, ArchiveExtractionScreen)
         )
-        await pilot.click(UnzipButton)
-        await iter_until(pilot, lambda: isinstance(app.screen, ModalInput))
-        assert isinstance(app.screen, ModalInput)
-        await pilot.press("enter")
-        await iter_until(pilot, lambda: not isinstance(app.screen, ModalInput))
-        assert not isinstance(app.screen, ModalInput)
-        assert os.path.isdir(tmp_path / "test_archive")
+        output = zip_path.with_suffix("") / "dummy.txt"
+        if key == "escape":
+            assert not output.parent.exists()
+            return
+        await iter_until(pilot, output.is_file)
+        assert output.read_text() == "hello"
 
 
 @pytest.mark.asyncio

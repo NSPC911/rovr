@@ -1,4 +1,5 @@
 import os
+from contextlib import suppress
 from functools import partial
 from typing import ClassVar, Literal
 
@@ -9,6 +10,7 @@ from textual.css.query import NoMatches
 from textual.errors import NoWidget
 from textual.reactive import var
 from textual.widgets import OptionList
+from textual.widgets.option_list import OptionDoesNotExist
 
 from rovr.classes.config import _RightClickItem, _RightClickItemOptionsItem
 from rovr.classes.textual_options import RightClickMenuOption
@@ -16,7 +18,7 @@ from rovr.classes.type_aliases import Command
 from rovr.components.popup_option_list import PopupOptionList
 from rovr.functions.cwd import getcwd
 from rovr.functions.path import ifed
-from rovr.functions.utils import check_key, expand_command, is_archive
+from rovr.functions.utils import check_key, expand_command
 from rovr.variables.constants import bindings, config
 
 
@@ -95,13 +97,7 @@ def give_me_an_option(
         case "rovr:zip":
             return PartialOption(id="zip", disabled=no_items)
         case "rovr:unzip":
-            return PartialOption(
-                id="unzip",
-                disabled=not (
-                    hasattr(app.file_list.highlighted_option, "dir_entry")
-                    and is_archive(app.file_list.highlighted_option.dir_entry.path)
-                ),
-            )
+            return PartialOption(id="unzip", disabled=app.query_one("#unzip").disabled)
         case "rovr:follow_symlinks":
             return PartialOption(
                 id="follow_symlinks",
@@ -123,6 +119,16 @@ def give_me_an_option(
                 return PartialOption(id="copy_current_directory", disabled=True)
         case "system:copy_to_system_clip":
             return PartialOption(id="copy_to_system_clip", disabled=no_items)
+
+
+def watch_unzip(menu: PopupOptionList) -> None:
+    # The archive check can finish while the menu is open.
+    def update(disabled: bool) -> None:
+        with suppress(OptionDoesNotExist):
+            opt = menu.disable_option if disabled else menu.enable_option
+            opt("unzip")
+
+    menu.watch(menu.app.query_one("#unzip"), "disabled", update, init=False)
 
 
 class FileListRightClickMenu(PopupOptionList, inherit_bindings=False):
@@ -147,6 +153,9 @@ class FileListRightClickMenu(PopupOptionList, inherit_bindings=False):
                     self, self.highlighted_option, self.highlighted
                 ),
             )
+
+    def on_mount(self) -> None:
+        watch_unzip(self)
 
     async def pre_show(self) -> None:
         options = []
@@ -307,6 +316,9 @@ class FileListRightClickChildMenu(PopupOptionList, inherit_bindings=False):
             classes=classes,
         )
         self.display = False
+
+    def on_mount(self) -> None:
+        watch_unzip(self)
 
     def watch_target_option(
         self, old: RightClickMenuOption, new: RightClickMenuOption

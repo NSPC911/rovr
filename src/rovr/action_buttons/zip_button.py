@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from asyncio import to_thread
 from os import path
 from typing import cast
 
@@ -10,9 +11,11 @@ import rovr.screens as screens
 from rovr.classes.textual_validators import (
     IsValidFilePath,
 )
+from rovr.functions.archive import ArchiveOptions
 from rovr.functions.cwd import getcwd
 from rovr.functions.icons import get_icon
 from rovr.functions.path import normalise
+from rovr.functions.sevenzip import get_supported_compression_methods
 from rovr.variables.constants import config
 
 
@@ -42,23 +45,21 @@ class ZipButton(Button):
         else:
             default_zip_name = f"{path.basename(getcwd())}.zip"
 
-        response = await self.app.push_screen(
-            screens.ArchiveCreationScreen(
+        methods = await to_thread(get_supported_compression_methods)
+        if methods:
+            screen = screens.SevenZipCreationScreen(default_zip_name, methods)
+        else:
+            screen = screens.ArchiveCreationScreen(
                 initial_value=default_zip_name,
                 validators=[IsValidFilePath()],
                 is_path=True,
-            ),
-            wait_for_dismiss=True,
-        )
+            )
+        response = await self.app.push_screen(screen, wait_for_dismiss=True)
 
         if not response:
             return
 
-        response = cast(screens.ArchiveCreationScreen.ReturnType, response)
-
-        archive_name = normalise(path.join(getcwd(), response.path))
-
-        self.app.query_one("ProcessContainer").create_archive(
-            selected_files, archive_name, response.algo, response.level
-        )
+        response = cast(ArchiveOptions, response)
+        response.path = normalise(getcwd(), response.path)
+        self.app.query_one("ProcessContainer").create_archive(selected_files, response)
         self.app.file_list.focus()

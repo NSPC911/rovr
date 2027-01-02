@@ -34,25 +34,25 @@ import rovr.screens as screens
 from rovr import RESOURCE_PACKAGE
 from rovr.classes.mixins import Action, Actionable
 from rovr.classes.type_aliases import BarPanicDismissible, BarPanicNotify, CallableNone
-from rovr.functions import icons
+from rovr.functions import archive as archive_utils
+from rovr.functions import icons, sevenzip
 from rovr.functions import path as path_utils
+from rovr.functions.archive import MULTIARCHIVE_FORMATS, Algos, ArchiveOptions
 from rovr.functions.cwd import getcwd
-from rovr.functions.utils import dump_on_exc, is_being_used, should_cancel
+from rovr.functions.utils import ExitNow, check_cancel, is_being_used, should_cancel
 from rovr.screens.yes_or_no import YesOrNo
 from rovr.variables.constants import WIN32, config
 
 P = TypeVar("P")
 type ConflictAction = Literal["overwrite", "rename", "skip", "cancel"]
+type PermissionPrompt = Callable[[CallableNone, str], bool]
+type MemberResolver = Callable[..., tuple[str | None, bool]]
 
 
 class ThickBar(BarRenderable):
     HALF_BAR_LEFT = "▐"
     BAR = "█"
     HALF_BAR_RIGHT = "▌"
-
-
-class ExitNow(Exception):
-    pass
 
 
 class ProcessProgressBar(ProgressBar):
@@ -689,27 +689,88 @@ class ProcessContainer(Actionable, VerticalScroll):
         gc.collect()
 
     @work(thread=True)
-    def create_archive(
+    def create_archive(self, files: list[str], options: ArchiveOptions) -> None:
+        start = getcwd()
+        archive_name = path_utils.normalise(start, options.path)
+        algo = options.algo
+        files = [path.normpath(path.join(start, file)) for file in files]
+        bar = self.mount_bar("Getting files to archive...", "zip", advance_interval=0.25)
+        try:
+            if not files:
+                raise ValueError("No files selected")
+            previous = os.lstat(archive_name) if path.lexists(archive_name) else None
+            if any(
+                path.normcase(file) == path.normcase(archive_name)
+                or (previous is not None and path.samestat(previous, os.lstat(file)))
+                or is_path_in_directory(file, path.dirname(archive_name))
+                for file in files
+            ):
+                raise ValueError("Choose an archive path outside the selected files.")
+            if previous and not self.push_screen(
+                YesOrNo(f"Replace {archive_name}?", destructive=True)
+            ):
+                raise ExitNow
+            fmt = sevenzip.get_info().formats.get(algo)
+            with path_utils.HiddenTemporaryDirectory(path.dirname(archive_name)) as temp:
+                output = path.join(temp, path.basename(archive_name))
+                if fmt:
+                    bar.set_text(f"Creating {archive_name}", is_path=False)
+                    result = sevenzip.create_archive(
+                        files,
+                        output,
+                        fmt,
+                        options,
+                        cwd=start,
+                        on_progress=lambda val: bar.set_progress(progress=val, total=100),
+                    )
+                    result.check()
+                elif algo in MULTIARCHIVE_FORMATS:
+                    if (
+                        options.password
+                        or options.encrypt_names
+                        or options.absolute_paths
+                        or options.method
+                    ):
+                        raise ValueError("The selected archive options require 7-Zip.")
+                    self._create_multiarchive(
+                        files, output, algo, options.level, start, bar
+                    )
+                else:
+                    raise ValueError(f"Unsupported archive format: {algo}")
+                check_cancel()
+                # 7z a updates existing archives. Only publish a fresh, complete file.
+                if previous is not None:
+                    if stat.S_ISREG(previous.st_mode):
+                        os.chmod(output, previous.st_mode & 0o777)
+                    if not path_utils.same_stat(os.lstat(archive_name), previous):
+                        raise FileExistsError(f"Destination changed: {archive_name}")
+                archive_utils.publish_archive_file(
+                    output, archive_name, previous is not None
+                )
+        except ExitNow:
+            bar.panic(bar_text="Compression cancelled.")
+        except Exception as exc:
+            bar.panic(
+                notify={"title": "Archive Error", "message": str(exc)},
+                bar_text=f"Failed to create {archive_name}",
+            )
+        else:
+            bar.ok()
+
+    def _create_multiarchive(
         self,
         files: list[str],
         archive_name: str,
-        algo: Literal["zip", "tar", "tar.gz", "tar.bz2", "tar.xz", "tar.zst"],
+        algo: Algos,
         level: int,
+        start: str,
+        bar: ProgressBarContainer,
     ) -> None:
-        """Compress files into an archive.
-
-        Args:
-            files (list[str]): List of file paths to compress.
-            archive_name (str): Path for the output archive.
-            algo: Compression algorithm to use.
-            level (int): Compression level (0-9 (or 0-22 for zstd)).
-        """
         from multiarchive import Archive
 
-        start = getcwd()
-        bar = self.mount_bar("Getting files to archive...", "zip", advance_interval=0.25)
         files_to_archive: list[path_utils.FileObj] = []
         for file in files:
+            check_cancel()
             objs = path_utils.get_recursive_files(file, True)
             if objs == ([], []):
                 # likely because empty folder, if so, add the folder itself
@@ -735,18 +796,9 @@ class ProcessContainer(Actionable, VerticalScroll):
             for obj in files_to_archive
         ]
         bar.set_progress(total=sum(sizes) + 1, progress=0)
-        onerr = lambda e: bar.panic({
-            "message": f"Failed to create archive {archive_name} due to {e!r}",
-            "subtitle": "Press any key to dismiss.",
-        })
-
-        with (
-            dump_on_exc(self, Exception, other_callers=onerr),
-            Archive(archive_name, algo, "w", level, strict_timestamps=False) as archive,
-        ):
+        with Archive(archive_name, algo, "w", level, strict_timestamps=False) as archive:
             for obj, size in zip(files_to_archive, sizes):
-                if panic_cancel(bar):
-                    break
+                check_cancel()
                 bar.set_text(display_path(obj["path"], start))
                 if algo == "zip":
                     info = zipfile.ZipInfo.from_file(
@@ -760,98 +812,30 @@ class ProcessContainer(Actionable, VerticalScroll):
                         if not info.is_dir():
                             with open(obj["path"], "rb") as source:
                                 while chunk := source.read(1024 * 1024):
+                                    check_cancel()
                                     target.write(chunk)
                                     bar.advance(len(chunk))
                 else:
                     archive.add(obj["path"], obj["relative_loc"])
                     bar.advance(size)
-        bar.ok()
 
-    @work(thread=True)
-    def extract_archive(
-        self,
-        archive_path: str,
-        destination_path: str,
-        allow_links: bool = False,
-        allow_absolute: bool = False,
-    ) -> None:
-        """Extract an archive, optionally restoring external links and absolute paths."""  # noqa: DOC501
-        from multiarchive._archive import Archive, ArchiveMemberInfo, BadArchiveError
-
-        bar = self.mount_bar("Preparing to extract...", "open")
-        destination_path = path.abspath(destination_path)
-        try:
-            os.makedirs(destination_path, exist_ok=True)
-        except OSError as e:
-            bar.panic(
-                notify={
-                    "title": "Destination Error",
-                    "message": f"Failed to create destination {destination_path} due to {e!r}",
-                },
-                bar_text=f"Couldn't create {destination_path}",
-                exceptions=(destination_path, e),
+    def _ask_archive_password(self, retry: bool) -> str:
+        password = self.push_screen(
+            screens.ModalInput(
+                border_title="Incorrect password. Try again"
+                if retry
+                else "Enter password for archive",
+                border_subtitle="Escape to cancel",
+                password=True,
+                allow_initial=False,
             )
-            return
-        archive: Archive | None = None
-        password: bytes | None = None
-        password_res: str | UnusedParameter | None = UNUSED
-        while archive is None:
-            if not password_res:
-                bar.panic(notify={"title": "", "message": "No password provided."})
-                return
-            if isinstance(password_res, str):
-                password = password_res.encode()
-            try:
-                archive = Archive.open_archive(archive_path, "r", pwd=password)
-            except (KeyError, ValueError) as e:
-                message = str(e).lower()
-                if "password required" in message or "invalid password" in message:
-                    password_res = self.push_screen(
-                        screens.ModalInput(
-                            border_title="Enter password for archive",
-                            border_subtitle="Escape to cancel",
-                            initial_value=password.decode() if password else "",
-                            allow_initial=not password,
-                        )
-                    )
-                else:
-                    bar.panic(
-                        notify={
-                            "title": "Archive Error",
-                            "message": f"Failed to open archive {archive_path} due to {e!r}",
-                        },
-                        bar_text=f"{type(e).__name__} found when opening archive",
-                        exceptions=(archive_path, e),
-                    )
-                    return
-        del password
-        ask_conflict = self.get_conflict_resolver()
+        )
+        if not password or should_cancel():
+            raise ExitNow
+        return password
+
+    def _get_permission_prompt(self) -> PermissionPrompt:
         permissionres: Literal["try_again", "cancel", "skip"] | None = None
-        directory_targets: dict[str, str | None] = {}
-
-        # -------------------- bunch of helper functions ----------------------------------------------------------------------
-
-        def check_link(target: str, link: str) -> None:
-            if not allow_links and (
-                path.isabs(link)
-                or not is_path_in_directory(
-                    destination_path, path.join(path.dirname(target), link)
-                )
-            ):
-                raise ValueError(f"Unsafe archive link: {target} -> {link}")
-
-        def read_link(archive: Archive, member: ArchiveMemberInfo) -> str:
-            if member.link_target is not None:
-                return member.link_target
-            # ZIP and older RAR store the target as file data. Bound the read.
-            source = archive.open(member)
-            if source is None:
-                raise ValueError(f"Missing link target: {member.name}")
-            with source:
-                data = source.read(4097)
-            if len(data) > 4096:
-                raise ValueError(f"Link target too long: {member.name}")
-            return os.fsdecode(data)
 
         def run_with_permission_prompt(func: CallableNone, path_str: str) -> bool:
             nonlocal permissionres
@@ -885,12 +869,23 @@ class ProcessContainer(Actionable, VerticalScroll):
                     # Do not loop forever when a remembered retry keeps failing.
                     use_remembered = False
 
-        def resolve_conflict(target: str, is_dir: bool) -> str | None:
+        return run_with_permission_prompt
+
+    def _get_member_resolver(
+        self,
+        destination_path: str,
+        allow_absolute: bool,
+        run_with_permission_prompt: PermissionPrompt,
+    ) -> MemberResolver:
+        ask_conflict = self.get_conflict_resolver()
+        directory_targets: dict[str, str | None] = {}
+
+        def resolve_conflict(target: str, is_dir: bool) -> tuple[str | None, bool]:
             if not path.lexists(target):
-                return target
+                return target, False
             existing_is_dir = is_real_dir(target)
             if is_dir and existing_is_dir:
-                return target
+                return target, False
             shown = (
                 display_path(target, destination_path)
                 if is_path_in_directory(destination_path, target, False)
@@ -904,12 +899,12 @@ class ProcessContainer(Actionable, VerticalScroll):
             if action == "cancel":
                 raise ExitNow
             if action == "skip":
-                return None
+                return None, False
             if action == "rename":
-                return helper_rename(target)
-            return target
+                return helper_rename(target), False
+            return target, True
 
-        def resolve_directory(directory: str, root: str) -> str | None:
+        def resolve_directory(directory: str, root: str, mode: int = 0o777) -> str | None:
             relative = path.relpath(directory, root)
             if relative == path.curdir:
                 return root
@@ -920,12 +915,14 @@ class ProcessContainer(Actionable, VerticalScroll):
                 key = path.normcase(original)
                 if key not in directory_targets:
                     candidate = path.join(target, part)
-                    resolved = resolve_conflict(candidate, is_dir=True)
+                    resolved, _ = resolve_conflict(candidate, is_dir=True)
                     if resolved is not None:
                         if is_link(resolved):
                             raise ValueError(f"Cannot extract through link: {resolved}")
+                        permissions = mode if original == directory else 0o777
                         if not run_with_permission_prompt(
-                            partial(os.makedirs, resolved, exist_ok=True), resolved
+                            partial(os.makedirs, resolved, permissions, exist_ok=True),
+                            resolved,
                         ):
                             resolved = None
                     directory_targets[key] = resolved
@@ -937,92 +934,230 @@ class ProcessContainer(Actionable, VerticalScroll):
                 target = resolved
             return target
 
-        # ------------------------ theres one more below btw ---------------------------------------------------------------------
+        def resolve_member(
+            name: PurePath, is_dir: bool, mode: int = 0o777
+        ) -> tuple[str | None, bool]:
+            root = (
+                name.anchor if allow_absolute and name.is_absolute() else destination_path
+            )
+            relative = name.relative_to(name.anchor) if name.anchor else name
+            original = path.abspath(path.join(root, relative))
+            if not is_path_in_directory(root, original, False):
+                raise ValueError(f"Archive path escapes the destination: {name}")
+            if is_dir:
+                return resolve_directory(original, root, mode), False
+            if path.normcase(original) == path.normcase(root):
+                raise ValueError(f"Invalid archive path: {name}")
+            parent = resolve_directory(path.dirname(original), root)
+            if parent is None:
+                return None, False
+            return resolve_conflict(path.join(parent, path.basename(original)), False)
 
-        item = archive_path
+        return resolve_member
+
+    @work(thread=True)
+    def extract_archive(
+        self,
+        archive_path: str,
+        destination_path: str,
+        allow_links: bool = False,
+        allow_absolute: bool = False,
+    ) -> None:
+        """Extract an archive, optionally restoring external links and absolute paths."""  # noqa: DOC501
+        bar = self.mount_bar("Preparing to extract...", "open")
+        archive_path = path.abspath(archive_path)
+        destination_path = path.abspath(destination_path)
         try:
-            with closing(archive):
-                members = archive.infolist()
-                bar.set_progress(
-                    total=sum(member.uncompressed_size for member in members) + 1,
-                    progress=0,
+            os.makedirs(destination_path, exist_ok=True)
+        except OSError as e:
+            bar.panic(
+                notify={
+                    "title": "Destination Error",
+                    "message": f"Failed to create destination {destination_path} due to {e!r}",
+                },
+                bar_text=f"Couldn't create {destination_path}",
+                exceptions=(destination_path, e),
+            )
+            return
+
+        run_with_permission_prompt = self._get_permission_prompt()
+        resolve_member = self._get_member_resolver(
+            destination_path, allow_absolute, run_with_permission_prompt
+        )
+
+        def check_link(target: str, link: str) -> None:
+            if not allow_links and (
+                path.isabs(link)
+                or not is_path_in_directory(
+                    destination_path, path.join(path.dirname(target), link)
                 )
-                for member in members:
-                    item = member.name
-                    bar.set_text(item)
-                    name = PurePath(item)
-                    root = (
-                        name.anchor
-                        if allow_absolute and name.is_absolute()
-                        else destination_path
+            ):
+                raise ValueError(f"Unsafe archive link: {target} -> {link}")
+
+        def move_staged(staging: str, password: str | None) -> None:
+            names = (
+                sevenzip.staged_names(archive_path, staging, password)
+                if allow_absolute
+                else {}
+            )
+            for entry, name, is_dir in sevenzip.staged_members(staging, names):
+                bar.set_text(str(name))
+                if is_dir:
+                    resolve_member(
+                        name, True, entry.stat(follow_symlinks=False).st_mode & 0o777
                     )
-                    relative = name.relative_to(name.anchor) if name.anchor else name
-                    original = path.abspath(path.join(root, relative))
-                    if not is_path_in_directory(root, original, False):
-                        raise ValueError(f"Archive path escapes the destination: {item}")
-                    if member.is_dir:
-                        resolve_directory(original, root)
-                        bar.advance(member.uncompressed_size)
-                        continue
+                    continue
+                target, overwrite = resolve_member(name, False)
+                if target is None:
+                    continue
+                if entry.is_symlink():
+                    link = os.readlink(entry.path)
+                    check_link(target, link)
+                    # 7-Zip prefixes absolute link targets with its output directory.
+                    if path.isabs(link) and is_path_in_directory(staging, link, False):
+                        os.unlink(entry.path)
+                        os.symlink(path.sep + path.relpath(link, staging), entry.path)
+                elif not entry.is_file(follow_symlinks=False):
+                    raise ValueError(f"Unsupported archive entry: {entry.name}")
+                run_with_permission_prompt(
+                    partial(
+                        archive_utils.publish_archive_file, entry.path, target, overwrite
+                    ),
+                    target,
+                )
 
-                    if path.normcase(original) == path.normcase(root):
-                        raise ValueError(f"Invalid archive path: {item}")
-                    parent = resolve_directory(path.dirname(original), root)
-                    if parent is None:
-                        bar.advance(member.uncompressed_size)
-                        continue
-                    final_path = resolve_conflict(
-                        path.join(parent, path.basename(original)), False
-                    )
-                    if final_path is None:
-                        bar.advance(member.uncompressed_size)
-                        continue
-                    extracted_bytes = 0
-
-                    if member.kind == "junction":
-                        raise ValueError(f"Cannot extract junction: {item}")
-
-                    def extract_member(target_path: str) -> None:
-                        nonlocal extracted_bytes
-                        with TemporaryDirectory(dir=path.dirname(target_path)) as temp:
-                            output = path.join(temp, "member")
-                            if member.kind == "symlink":
-                                link = read_link(archive, member)
-                                check_link(target_path, link)
-                                os.symlink(link, output)
-                            else:
-                                source = archive.open(member)
-                                if not source:
-                                    return
-                                with source, open(output, "wb") as target:
-                                    copied = 0
-                                    while chunk := source.read(1024 * 1024):
-                                        target.write(chunk)
-                                        copied += len(chunk)
-                                        if copied > extracted_bytes:
-                                            bar.advance(copied - extracted_bytes)
-                                            extracted_bytes = copied
-                            os.replace(output, target_path)
-
-                    run_with_permission_prompt(
-                        partial(extract_member, final_path), final_path
-                    )
-                    if extracted_bytes < member.uncompressed_size:
-                        bar.advance(member.uncompressed_size - extracted_bytes)
-        except (BadArchiveError, OSError, ValueError, zipfile.BadZipFile) as exc:
+        try:
+            if not sevenzip.is_available() or not self._extract_7z(
+                archive_path, destination_path, bar, allow_links, move_staged
+            ):
+                self._extract_multiarchive(
+                    archive_path,
+                    bar,
+                    resolve_member,
+                    check_link,
+                    run_with_permission_prompt,
+                )
+        except ExitNow:
+            bar.panic(bar_text="Extraction cancelled.")
+        except Exception as exc:
             bar.panic(
                 notify={
                     "message": f"Failed to extract archive {archive_path} due to {exc!r}",
                     "title": "Archive Error",
                 },
                 bar_text=f"{type(exc).__name__} found when extracting archive",
-                exceptions=(item, exc),
-                action="extract",
             )
-        except ExitNow:
-            bar.panic(bar_text="Extraction cancelled.")
+            path_utils.dump_exc(self, exc)
         else:
             bar.ok()
+
+    def _extract_7z(
+        self,
+        archive_path: str,
+        destination_path: str,
+        bar: ProgressBarContainer,
+        allow_links: bool,
+        move_staged: Callable[[str, str | None], None],
+    ) -> bool:
+        password = None
+        while True:
+            # A failed password attempt can leave partial files behind.
+            with path_utils.HiddenTemporaryDirectory(destination_path) as temp:
+                bar.set_text(f"Extracting {archive_path}", is_path=False)
+                result = sevenzip.extract_archive(
+                    archive_path,
+                    temp,
+                    password,
+                    lambda val: bar.set_progress(progress=val, total=100),
+                    allow_links,
+                )
+                check_cancel()
+                if not result.needs_password:
+                    if result.unsupported:
+                        return False
+                    result.check()
+                    move_staged(temp, password)
+                    return True
+            password = self._ask_archive_password(password is not None)
+
+    def _extract_multiarchive(
+        self,
+        archive_path: str,
+        bar: ProgressBarContainer,
+        resolve_member: MemberResolver,
+        check_link: Callable[[str, str], None],
+        run_with_permission_prompt: PermissionPrompt,
+    ) -> None:
+        from multiarchive import Archive, ArchiveMemberInfo
+
+        password = None
+        while True:
+            try:
+                archive = Archive.open_archive(archive_path, "r", pwd=password)
+                break
+            except (KeyError, ValueError) as exc:
+                if not archive_utils.password_required(exc):
+                    raise
+                password = self._ask_archive_password(password is not None).encode()
+
+        def read_link(member: ArchiveMemberInfo) -> str:
+            if member.link_target is not None:
+                return member.link_target
+            # ZIP and older RAR store the target as file data. Bound the read.
+            source = archive.open(member)
+            if source is None:
+                raise ValueError(f"Missing link target: {member.name}")
+            with source:
+                data = source.read(4097)
+            if len(data) > 4096:
+                raise ValueError(f"Link target too long: {member.name}")
+            return os.fsdecode(data)
+
+        def extract_member(
+            member: ArchiveMemberInfo, target_path: str, overwrite: bool
+        ) -> None:
+            nonlocal extracted_bytes
+            with path_utils.HiddenTemporaryDirectory(path.dirname(target_path)) as temp:
+                output = path.join(temp, "member")
+                if member.kind == "symlink":
+                    link = read_link(member)
+                    check_link(target_path, link)
+                    os.symlink(link, output)
+                else:
+                    source = archive.open(member)
+                    if not source:
+                        return
+                    with source, open(output, "wb") as target:
+                        copied = 0
+                        while chunk := source.read(1024 * 1024):
+                            check_cancel()
+                            target.write(chunk)
+                            copied += len(chunk)
+                            if copied > extracted_bytes:
+                                bar.advance(copied - extracted_bytes)
+                                extracted_bytes = copied
+                check_cancel()
+                archive_utils.publish_archive_file(output, target_path, overwrite)
+
+        with closing(archive):
+            members = archive.infolist()
+            bar.set_progress(
+                total=sum(member.uncompressed_size for member in members) + 1,
+                progress=0,
+            )
+            for member in members:
+                check_cancel()
+                bar.set_text(member.name)
+                target, overwrite = resolve_member(PurePath(member.name), member.is_dir)
+                extracted_bytes = 0
+                if not member.is_dir and target is not None:
+                    if member.kind == "junction":
+                        raise ValueError(f"Cannot extract junction: {member.name}")
+                    run_with_permission_prompt(
+                        partial(extract_member, member, target, overwrite), target
+                    )
+                if extracted_bytes < member.uncompressed_size:
+                    bar.advance(member.uncompressed_size - extracted_bytes)
 
     @work(thread=True)
     def paste_items(

@@ -8,7 +8,7 @@ from textual.widgets import Button
 
 import rovr.screens as screens
 from rovr.classes.textual_validators import IsValidFilePath
-from rovr.functions import utils
+from rovr.functions import archive, utils
 from rovr.functions.cwd import getcwd
 from rovr.functions.icons import get_icon
 from rovr.functions.path import normalise
@@ -40,7 +40,7 @@ class UnzipButton(Button):
         sleep(0.25)
         if utils.should_cancel():
             return
-        is_archive = utils.is_archive(paths[0])
+        is_archive = archive.is_archive(paths[0])
         if utils.should_cancel():
             return
         self.app.call_from_thread(setattr, self, "disabled", not is_archive)

@@ -1,5 +1,5 @@
 from asyncio import sleep
-from typing import ClassVar, Literal, NamedTuple, TypeAlias
+from typing import ClassVar
 
 from textual import events, on, work
 from textual.app import ComposeResult
@@ -12,13 +12,12 @@ from rovr.classes.mixins import (
     CheckboxRenderingMixin,
     SelectionNavigationMixin,
 )
+from rovr.functions.archive import MULTIARCHIVE_FORMATS, Algos, ArchiveOptions
 from rovr.functions.path import sanitize_path_input
 from rovr.functions.utils import dismiss
 from rovr.variables.constants import bindings
 
 from .input import ModalInput
-
-Algos: TypeAlias = Literal["zip", "tar", "tar.gz", "tar.bz2", "tar.xz", "tar.zst"]
 
 
 # I could have used RadioSet and RadioButton, but SelectionNavigationMixin only supports
@@ -34,12 +33,10 @@ class ArchiveTypes(
 
     def __init__(self) -> None:
         super().__init__(
-            Selection("Zip     (.zip)", value="zip"),
-            Selection("Tar     (.tar)", value="tar"),
-            Selection("Tar Gz  (.tar.gz)", value="tar.gz"),
-            Selection("Tar Bz2 (.tar.bz2)", value="tar.bz2"),
-            Selection("Tar Xz  (.tar.xz)", value="tar.xz"),
-            Selection("Tar Zst (.tar.zst)", value="tar.zst"),
+            *(
+                Selection(f"{ext.replace('.', ' ').title():8}(.{ext})", value=ext)
+                for ext in MULTIARCHIVE_FORMATS
+            ),
             id="archive_types_toggles",
         )
 
@@ -114,11 +111,6 @@ class ArchiveCompression(
 class ArchiveCreationScreen(ModalInput):
     key_contexts = ("archive_creation", "modal_input")
 
-    class ReturnType(NamedTuple):
-        path: str
-        algo: Algos
-        level: int
-
     BINDINGS = [
         Binding("tab", "app.focus_next", "Focus Next", show=False),
         Binding("shift+tab", "app.focus_previous", "Focus Previous", show=False),
@@ -137,6 +129,9 @@ class ArchiveCreationScreen(ModalInput):
 
     def compose(self) -> ComposeResult:
         yield from super().compose()
+        yield from self.compose_options()
+
+    def compose_options(self) -> ComposeResult:
         with HorizontalGroup(id="archive_options_group"):
             yield ArchiveTypes()
             yield ArchiveCompression()
@@ -164,7 +159,7 @@ class ArchiveCreationScreen(ModalInput):
         compression_selection = self.query_one(ArchiveCompression).selected
         dismiss(
             self,
-            ArchiveCreationScreen.ReturnType(
+            ArchiveOptions(
                 return_path,
                 self.query_one(ArchiveTypes).selected[0],
                 int(compression_selection[0] if compression_selection else 0),
